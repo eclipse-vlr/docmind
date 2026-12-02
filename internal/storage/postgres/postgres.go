@@ -57,8 +57,7 @@ func (s *Store) SchemaReady(ctx context.Context) error {
 	if err := s.Ready(ctx); err != nil {
 		return err
 	}
-	var version string
-	if err := s.pool.QueryRow(ctx, "SELECT version FROM schema_migrations WHERE version='006_ai_usage.up.sql' AND EXISTS (SELECT 1 FROM schema_migrations WHERE version='002_file_deletion_retries.up.sql')").Scan(&version); err != nil {
+	if err := migrations.CheckApplied(ctx, s.pool); err != nil {
 		return errors.New("documents schema is not ready; run migrations")
 	}
 	return nil

@@ -15,6 +15,45 @@ import (
 //go:embed *.up.sql
 var files embed.FS
 
+// CheckApplied verifies every migration bundled with this binary, including its
+// checksum. Startup and readiness use the same source of truth as Apply.
+func CheckApplied(ctx context.Context, pool *pgxpool.Pool) error {
+	rows, err := pool.Query(ctx, "SELECT version, checksum FROM schema_migrations")
+	if err != nil {
+		return fmt.Errorf("read schema migrations: %w", err)
+	}
+	defer rows.Close()
+	applied := make(map[string]string)
+	for rows.Next() {
+		var version, checksum string
+		if err := rows.Scan(&version, &checksum); err != nil {
+			return fmt.Errorf("read schema migration: %w", err)
+		}
+		applied[version] = checksum
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("read schema migrations: %w", err)
+	}
+	entries, err := files.ReadDir(".")
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		content, err := files.ReadFile(entry.Name())
+		if err != nil {
+			return err
+		}
+		checksum, ok := applied[entry.Name()]
+		if !ok {
+			return fmt.Errorf("migration not applied: %s", entry.Name())
+		}
+		if checksum != fmt.Sprintf("%x", sha256.Sum256(content)) {
+			return fmt.Errorf("migration checksum mismatch: %s", entry.Name())
+		}
+	}
+	return nil
+}
+
 // Apply serializes migrators and commits schema changes with their checksums.
 // Only forward migrations are supported; rollback is an explicit operator task.
 func Apply(ctx context.Context, pool *pgxpool.Pool) error {
