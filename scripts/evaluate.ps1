@@ -1,0 +1,69 @@
+param(
+    [string]$ReportDir,
+    [ValidateSet('all', 'development', 'holdout')][string]$Split = 'all'
+)
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent $PSScriptRoot
+$project = 'docmind-eval-' + [guid]::NewGuid().ToString('N')
+if (-not $ReportDir) { $ReportDir = Join-Path $repo "artifacts/rag-eval/$project" }
+$ReportDir = [IO.Path]::GetFullPath($ReportDir)
+if (Test-Path -LiteralPath $ReportDir) { throw 'Report directory already exists; choose a new path' }
+$containerOS = & docker info --format '{{.OSType}}'
+if ($LASTEXITCODE -ne 0 -or $containerOS -ne 'linux') { throw 'Docker Linux engine is unavailable' }
+# Refuse any preexisting ownership label, even though the name is random.
+foreach ($resource in @('container', 'volume', 'network')) {
+    $argsList = @($resource, 'ls', '--filter', "label=com.docker.compose.project=$project", '--quiet')
+    if ($resource -eq 'container') { $argsList += '--all' }
+    $existing = & docker @argsList
+    if ($LASTEXITCODE -ne 0 -or $existing) { throw "Cannot establish exclusive ownership of $resource resources" }
+}
+New-Item -ItemType Directory -Path $ReportDir -Force | Out-Null
+$names = @('EVAL_RUN_ID', 'EVAL_CODE_SHA', 'EVAL_CODE_DIRTY', 'EVAL_REPORT_DIR', 'EVAL_SPLIT')
+$saved = @{}
+foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
+$env:EVAL_RUN_ID = $project
+$env:EVAL_CODE_SHA = (& git -C $repo rev-parse HEAD).Trim()
+if ($LASTEXITCODE -ne 0) { throw 'Cannot identify code version' }
+$env:EVAL_CODE_DIRTY = [string][bool](& git -C $repo status --porcelain)
+$env:EVAL_REPORT_DIR = $ReportDir
+$env:EVAL_SPLIT = $Split
+$compose = @('compose', '--project-name', $project, '--env-file', (Join-Path $repo '.env.example'), '-f', (Join-Path $repo 'deploy/compose.evaluate.yml'))
+$code = 1
+$cleanupOK = $false
+try {
+    & docker @compose config --quiet
+    if ($LASTEXITCODE -ne 0) { throw 'Invalid evaluation configuration' }
+    & docker @compose build 2>&1 | Tee-Object -FilePath (Join-Path $ReportDir 'build.log')
+    if ($LASTEXITCODE -ne 0) { throw 'Evaluation image build failed' }
+    & docker @compose run --rm --entrypoint python evaluate -m unittest discover -s /eval/source/tests/evaluation -v 2>&1 |
+        Tee-Object -FilePath (Join-Path $ReportDir 'oracle-tests.log')
+    if ($LASTEXITCODE -ne 0) { throw 'Evaluation oracle or failure-cleanup tests failed' }
+    & docker @compose images --format json | Set-Content -LiteralPath (Join-Path $ReportDir 'images.json') -Encoding utf8
+    & docker @compose run --rm evaluate 2>&1 | Tee-Object -FilePath (Join-Path $ReportDir 'run.log')
+    $code = $LASTEXITCODE
+}
+catch {
+    $_.Exception.Message | Set-Content -LiteralPath (Join-Path $ReportDir 'runner-error.txt') -Encoding utf8
+    Write-Warning $_.Exception.Message
+}
+finally {
+    & docker @compose logs --no-color 2>&1 | Set-Content -LiteralPath (Join-Path $ReportDir 'services.log') -Encoding utf8
+    & docker @compose down --volumes --remove-orphans 2>&1 | Set-Content -LiteralPath (Join-Path $ReportDir 'teardown.log') -Encoding utf8
+    $downCode = $LASTEXITCODE
+    $containers = @(& docker container ls --all --filter "label=com.docker.compose.project=$project" --quiet)
+    $containerCode = $LASTEXITCODE
+    $volumes = @(& docker volume ls --filter "label=com.docker.compose.project=$project" --quiet)
+    $volumeCode = $LASTEXITCODE
+    $networks = @(& docker network ls --filter "label=com.docker.compose.project=$project" --quiet)
+    $networkCode = $LASTEXITCODE
+    $cleanupOK = $downCode -eq 0 -and $containerCode -eq 0 -and $volumeCode -eq 0 -and $networkCode -eq 0 -and $containers.Count -eq 0 -and $volumes.Count -eq 0 -and $networks.Count -eq 0
+    @{project=$project; exit_code=$code; resource_cleanup=$cleanupOK; remaining_containers=$containers; remaining_volumes=$volumes; remaining_networks=$networks} |
+        ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $ReportDir 'environment.json') -Encoding utf8
+    foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $saved[$name], 'Process') }
+    if (-not (Test-Path -LiteralPath (Join-Path $ReportDir 'REPORT.md'))) {
+        "# Ошибка прогона`n`nОценка не завершена. Смотрите runner-error.txt, build.log, run.log и environment.json." |
+            Set-Content -LiteralPath (Join-Path $ReportDir 'REPORT.md') -Encoding utf8
+    }
+}
+Write-Output "Report: $ReportDir"
+if ($code -ne 0 -or -not $cleanupOK) { exit 1 }

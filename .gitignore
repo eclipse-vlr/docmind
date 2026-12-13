@@ -16,3 +16,5 @@
 /docs/CONTINUE_LOCAL.md
 /docs/
 /.playwright-cli/
+/artifacts/rag-eval/
+__pycache__/

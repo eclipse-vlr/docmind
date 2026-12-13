@@ -14,3 +14,5 @@ docs/stage-*.md
 docs/CONTINUE_LOCAL.md
 docs/
 .playwright-cli/
+artifacts/
+__pycache__/
