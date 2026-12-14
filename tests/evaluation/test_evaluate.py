@@ -278,6 +278,7 @@ class PaidPilotPolicy(unittest.TestCase):
             self.assertEqual(row["errors"][0]["stage"], "search_cli")
             self.assertEqual(summary["all"]["error_cases"], 1)
             self.assertEqual(summary["incomplete_cases"], 4)
+            self.assertIn("Лимит прогона", (out / "REPORT.md").read_text(encoding="utf-8"))
             self.assertEqual(client.questions, 0)
             self.assertFalse(client.docs)
 

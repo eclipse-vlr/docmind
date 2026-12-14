@@ -303,7 +303,9 @@ def main():
             manifest["fatal_error"] = manifest["fatal_error"] or "Final usage verification unavailable or outside pilot policy"
         (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
         summary = summarize(rows)
-        summary.update(usage=manifest.get("usage"), usage_error=manifest.get("usage_error"), fatal_error=manifest["fatal_error"], incomplete_cases=len(cases) - len(rows), cleanup=final_cleanup, provider=provider)
+        summary.update(usage=manifest.get("usage"), usage_error=manifest.get("usage_error"),
+                       pilot_policy=manifest.get("pilot_policy"), fatal_error=manifest["fatal_error"],
+                       incomplete_cases=len(cases) - len(rows), cleanup=final_cleanup, provider=provider)
         probe = out / "failure-probe.json"
         if probe.exists():
             data = json.loads(probe.read_text(encoding="utf-8"))

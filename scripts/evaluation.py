@@ -173,6 +173,18 @@ def write_summary(path, summary, rows):
         lines += [f"### {cid} ({r['split']}, {r['status']})", "", f"Вопрос: {r['question']}", "",
                   "Ответ: " + r.get("result", {}).get("answer", "Ответ не получен."), "",
                   "Проблемы: " + ", ".join(r.get("retrieval_issues", []) + r.get("answer_score", {}).get("issues", []) + [e["stage"] + ": " + e["message"] for e in r["errors"]]), ""]
+    if policy := summary.get("pilot_policy"):
+        lines += ["## Расходы пилота", "",
+                  f"Лимит прогона — {policy['run_budget_rub']} ₽ и {policy['max_calls']} вызовов. "
+                  f"Суточный лимит — {policy['daily_budget_rub']} ₽. Суммы рассчитаны по ставкам приложения. "
+                  "Фактическое списание может отличаться.", ""]
+        if usage := summary.get("usage"):
+            lines += [f"За {usage['day_utc']} UTC оценка составила {usage['estimated_rub']} ₽, "
+                      f"в резерве осталось {usage['reserved_rub']} ₽. "
+                      f"Неизвестный расход у {usage['unknown_calls']} вызовов, "
+                      f"ещё не завершены {usage['pending_calls']}.", ""]
+        if summary.get("usage_error"):
+            lines += ["Проверка расходов не завершена. Сверьте журнал ledger.json.", ""]
     if summary.get("failure_probe"):
         probe = summary["failure_probe"]
         lines += ["## Проверка очистки после ошибки API", "",
