@@ -240,9 +240,46 @@ class PaidPilotPolicy(unittest.TestCase):
 
     def test_paid_mode_requires_consent_and_exact_policy(self):
         self.assertEqual(require_isolation(self.policy()), "docmind-eval-abc")
-        for key, value in [("EVAL_ALLOW_PAID_CALLS", ""), ("AI_DAILY_BUDGET_RUB", "100"), ("WORKER_MAX_ATTEMPTS", "3"), ("EVAL_MAX_CALLS", "300"), ("YANDEX_API_KEY", "")]:
+        for key, value in [("EVAL_ALLOW_PAID_CALLS", ""), ("AI_DAILY_BUDGET_RUB", "100"), ("WORKER_MAX_ATTEMPTS", "3"), ("EVAL_MAX_CALLS", "300"), ("EVAL_RUN_BUDGET_RUB", "100"), ("YANDEX_API_KEY", "")]:
             with self.subTest(key=key), self.assertRaises(ValueError):
                 require_isolation(dict(self.policy(), **{key: value}))
+
+    def test_paid_cli_error_persists_partial_report(self):
+        import evaluate
+        from unittest.mock import patch
+
+        class OfflineClient(StubClient):
+            questions = 0
+
+            def call(self, method, path, *args):
+                if path == "/readyz":
+                    return {}
+                if path == "/api/v1/usage":
+                    return dict(day_utc="2026-12-14", calls=0, estimated_rub="0", reserved_rub="0",
+                                pending_calls=0, unknown_calls=0, reservation_overruns=0)
+                if path == "/api/v1/questions":
+                    self.questions += 1
+                return super().call(method, path, *args)
+
+        client = OfflineClient()
+        client.docs.clear()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            images = dict.fromkeys(("api", "worker", "evaluate", "migrate", "postgres"), "sha256:" + "a"*64)
+            (out / "images.json").write_text(json.dumps(images))
+            env = dict(self.policy(), EVAL_CODE_SHA="a"*40, EVAL_CODE_DIRTY="false")
+            args = ["evaluate", "--dataset", str(ROOT / "testdata/rag-eval.json"), "--report-dir", tmp]
+            with (patch.dict(os.environ, env), patch.object(sys, "argv", args),
+                  patch.object(evaluate, "Client", return_value=client), patch.object(evaluate.signal, "signal"),
+                  patch.object(evaluate.subprocess, "run", side_effect=RuntimeError("CLI failed"))):
+                self.assertEqual(evaluate.main(), 1)
+            row = json.loads((out / "results.jsonl").read_text(encoding="utf-8"))
+            summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+            self.assertEqual(row["errors"][0]["stage"], "search_cli")
+            self.assertEqual(summary["all"]["error_cases"], 1)
+            self.assertEqual(summary["incomplete_cases"], 4)
+            self.assertEqual(client.questions, 0)
+            self.assertFalse(client.docs)
 
     def test_pilot_fixes_case_ids_and_request_bound(self):
         cases = load_cases(ROOT / "testdata/rag-eval.json")
