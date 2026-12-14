@@ -184,3 +184,63 @@ func TestBudgetPausePreservesAttemptsAndFencesOwner(t *testing.T) {
 		t.Fatal("old generation accepted", err)
 	}
 }
+
+func TestRunAdmissionAcrossDays(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		limit, calls int64
+		unknown      bool
+	}{
+		{"cost", 125, 30, false}, {"count", 1000, 2, false}, {"unknown", 1000, 30, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := setup(t)
+			ctx := context.Background()
+			req := usage.Request{Kind: "chat", Reserved: 100, InputRate: 2, OutputRate: 3, Run: usage.RunPolicy{ID: "test", Limit: tc.limit, MaxCalls: tc.calls}}
+			// Move the settled ledger to yesterday. The daily budget is fresh.
+			_, err := f.pool.Exec(ctx, `INSERT INTO ai_usage_days(day,limit_nanorub,estimated_nanorub)
+ VALUES ((clock_timestamp() AT TIME ZONE 'UTC')::date-1,1000,23);
+ INSERT INTO ai_usage_calls(day,kind,status,reserved_nanorub,input_rate,output_rate,input_tokens,output_tokens,estimated_nanorub)
+ SELECT day,'chat','recorded',100,2,3,10,1,23 FROM ai_usage_days`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var wg sync.WaitGroup
+			ids := make(chan int64, 12)
+			for i := range 12 {
+				wg.Go(func() {
+					r := req
+					r.Kind = []string{"chat", "embedding_doc", "embedding_query"}[i%3]
+					id, err := f.repo.ReserveUsage(ctx, 1000, r)
+					if err == nil {
+						ids <- id
+					} else if !errors.Is(err, usage.ErrUnavailable) {
+						t.Error(err)
+					}
+				})
+			}
+			wg.Wait()
+			if len(ids) != 1 {
+				t.Fatalf("admitted %d", len(ids))
+			}
+			id := <-ids
+			tokens := &usage.Tokens{Input: 10, Output: 1}
+			if tc.unknown {
+				tokens = nil
+			}
+			if err = f.repo.FinishUsage(ctx, id, tokens); err != nil {
+				t.Fatal(err)
+			}
+			if err = f.repo.FinishUsage(ctx, id, &usage.Tokens{}); err != nil {
+				t.Fatal(err)
+			}
+			s, err := f.repo.UsageSnapshot(ctx, 1000)
+			if err != nil || (tc.unknown && s.Unknown != 1) || (!tc.unknown && s.Estimated != 23) {
+				t.Fatal(s, err)
+			}
+			if _, err = f.repo.ReserveUsage(ctx, 1000, req); !errors.Is(err, usage.ErrUnavailable) {
+				t.Fatal("run guard failed", err)
+			}
+		})
+	}
+}

@@ -18,7 +18,12 @@ const NanoRub int64 = 1_000_000_000
 const MaxTokens int64 = 1_000_000
 
 type Rates struct{ Input, Output, Embedding int64 }
+type RunPolicy struct {
+	ID              string
+	Limit, MaxCalls int64
+}
 type Request struct {
+	Run                             RunPolicy
 	Kind                            string
 	Reserved, InputRate, OutputRate int64
 }
@@ -54,6 +59,7 @@ type Meter struct {
 	store Store
 	limit int64
 	rates Rates
+	run   RunPolicy
 }
 
 // Observe stores only bounded technical metadata; accounting is independent.
@@ -82,6 +88,15 @@ func New(store Store, limit int64, rates Rates) (*Meter, error) {
 	return &Meter{store: store, limit: limit, rates: rates}, nil
 }
 
+// SetRunPolicy configures an isolated evaluation before any provider starts.
+func (m *Meter) SetRunPolicy(run RunPolicy) error {
+	if run.ID == "" || run.Limit <= 0 || run.MaxCalls <= 0 {
+		return ErrUnavailable
+	}
+	m.run = run
+	return nil
+}
+
 // Begin reserves an intentionally conservative input allowance. It is not a
 // guarantee about a provider's tokenizer, hidden protocol or future price changes.
 func (m *Meter) Begin(ctx context.Context, kind string, bodyBytes int) (int64, error) {
@@ -101,6 +116,7 @@ func (m *Meter) Begin(ctx context.Context, kind string, bodyBytes int) (int64, e
 	default:
 		return 0, ErrUnavailable
 	}
+	request.Run = m.run
 	id, err := m.store.ReserveUsage(ctx, m.limit, request)
 	if err != nil && ctx.Err() != nil {
 		return 0, ctx.Err()

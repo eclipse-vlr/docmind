@@ -40,4 +40,15 @@ COPY --from=build --chown=65532:65532 /out/storage/ /data/documents/
 USER 65532:65532
 ENTRYPOINT ["/docmind-worker"]
 
+# Offline evaluation tools are separate from the application runtime images.
+FROM python:3.13-slim-bookworm AS evaluation
+WORKDIR /eval
+COPY --from=build /out/docmind-search /docmind-search
+COPY --from=source /src /eval/source
+COPY scripts /eval/scripts
+COPY testdata /eval/testdata
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+ENTRYPOINT ["python", "/eval/scripts/evaluate.py"]
+
+# Preserve the existing default docker build target.
 FROM runtime AS final

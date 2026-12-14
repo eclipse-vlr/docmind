@@ -1,0 +1,86 @@
+# Standalone file: no working .env, host ports or external volumes.
+name: docmind-eval
+x-environment: &environment
+  DATABASE_URL: postgres://docmind:eval_local@postgres:5432/docmind_eval?sslmode=disable
+  STORAGE_DIR: /data/documents
+  HTTP_ADDR: ':8080'
+  CHAT_PROVIDER: fake
+  EMBEDDING_PROVIDER: fake
+  YANDEX_API_KEY: ''
+  YANDEX_FOLDER_ID: ''
+  WORKER_POLL_INTERVAL: 100ms
+  AI_DAILY_BUDGET_RUB: '100'
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg17
+    environment:
+      POSTGRES_USER: docmind
+      POSTGRES_PASSWORD: eval_local
+      POSTGRES_DB: docmind_eval
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U docmind -d docmind_eval']
+      interval: 1s
+      timeout: 3s
+      retries: 45
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/001-vector.sql:ro
+  migrate:
+    image: docmind-evaluation-api:${EVAL_RUN_ID:?Run required}
+    build:
+      context: ..
+      target: runtime
+    environment: *environment
+    entrypoint: ['/docmind-migrate']
+    depends_on:
+      postgres:
+        condition: service_healthy
+  api:
+    image: docmind-evaluation-api:${EVAL_RUN_ID:?Run required}
+    build:
+      context: ..
+      target: runtime
+    environment: *environment
+    volumes: [files:/data/documents]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+  worker:
+    image: docmind-evaluation-worker:${EVAL_RUN_ID:?Run required}
+    build:
+      context: ..
+      target: worker
+    environment: *environment
+    volumes: [files:/data/documents:ro]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+  evaluate:
+    image: docmind-evaluation-tools:${EVAL_RUN_ID:?Run required}
+    build:
+      context: ..
+      target: evaluation
+    environment:
+      <<: *environment
+      EVAL_RUN_ID: ${EVAL_RUN_ID:?Use scripts/evaluate.ps1}
+      EVAL_CODE_SHA: ${EVAL_CODE_SHA:?Use scripts/evaluate.ps1}
+      EVAL_CODE_DIRTY: ${EVAL_CODE_DIRTY:?Use scripts/evaluate.ps1}
+      EVAL_PROVIDER: fake
+    command: ['--split', '${EVAL_SPLIT:-all}']
+    volumes:
+      - type: bind
+        source: ${EVAL_REPORT_DIR:?Use scripts/evaluate.ps1}
+        target: /report
+    depends_on: [api, worker]
+networks:
+  default:
+    internal: true
+volumes:
+  database:
+  files:

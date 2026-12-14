@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"strconv"
 
 	"docmind/internal/usage"
 )
@@ -36,6 +37,13 @@ func Billing(getenv func(string) string, store usage.Store, providers ...any) (*
 	meter, err := usage.New(store, amounts[0], usage.Rates{Input: amounts[1], Output: amounts[2], Embedding: amounts[3]})
 	if err != nil {
 		return nil, err
+	}
+	if getenv("EVAL_RUN_ID") != "" && getenv("EMBEDDING_PROVIDER") == "yandex" || getenv("EVAL_RUN_BUDGET_RUB") != "" || getenv("EVAL_MAX_CALLS") != "" {
+		limit, e1 := usage.ParseRub(getenv("EVAL_RUN_BUDGET_RUB"))
+		calls, e2 := strconv.ParseInt(getenv("EVAL_MAX_CALLS"), 10, 64)
+		if e1 != nil || e2 != nil || meter.SetRunPolicy(usage.RunPolicy{ID: getenv("EVAL_RUN_ID"), Limit: limit, MaxCalls: calls}) != nil {
+			return nil, fmt.Errorf("invalid evaluation budget")
+		}
 	}
 	for _, provider := range providers {
 		if p, ok := provider.(interface{ SetUsageMeter(*usage.Meter) }); ok {

@@ -39,6 +39,9 @@ docker compose --env-file .env -f deploy/docker-compose.yml --profile tools run 
 Go, гонки и HTTP-сценарий с тестовыми провайдерами. [Контракт API](api/openapi.yaml)
 доступен и по адресу `/openapi.yaml` работающего приложения.
 
+Оценка поиска и ответов на 33 синтетических случаях, без оплаты:
+`pwsh -NoProfile -File scripts/evaluate.ps1`. [Метрики и отчёты](testdata/README.md).
+
 Один пользователь, без авторизации. Файл — до 10 MiB, PDF — только с текстовым
 слоем, без OCR. Вопрос — до 4000 байт и 20 документов. Ответ модели нужно
 проверять по источникам. Для остановки используйте Compose `down`: данные
