@@ -72,26 +72,26 @@ def cleanup(client, prefix):
     return {"deleted": deleted, "errors": errors, "remaining": remaining}
 
 
-def evaluate_case(case, client, search, prefix, timeout=60):
+def evaluate_case(case, client, search, prefix, timeout=60, *, paid_guard=None):
     row = {"id": case["id"], "family": case["family"], "split": case["split"], "question": case["question"],
            "expected_behavior": "refusal" if case["refuse"] else "answer",
            "annotations": {k: case[k] for k in ("gold_fragments", "expected_facts", "forbidden_claims", "selected_documents")},
            "started_at": utc_now(), "errors": [], "status": "error", "human_checks": case.get("human_checks", [])}
     started = time.monotonic()
     ids, stage = [], "upload"
+    row["document_ids"] = ids
     try:
         for i, text in enumerate(case["documents"]):
+            if paid_guard:
+                paid_guard(1)
             name = prefix + str(i) + ".txt"
             document = client.upload(name, text)
             stored = client.call("GET", "/api/v1/documents/" + document["id"])
             if stored["original_name"] != name:
                 raise RuntimeError("Upload returned a document not owned by this case")
             ids.append(document["id"])
-        row["document_ids"] = ids
-        selected = [ids[i] for i in case["selected_documents"]]
-        row["selected_document_ids"] = selected
-        stage, deadline = "index", time.monotonic() + timeout
-        for did in ids:
+            stage, deadline = "index", time.monotonic() + timeout
+            did = document["id"]
             while True:
                 document = client.call("GET", "/api/v1/documents/" + did)
                 if document["status"] == "ready":
@@ -99,10 +99,14 @@ def evaluate_case(case, client, search, prefix, timeout=60):
                 if document["status"] == "failed" or time.monotonic() > deadline:
                     raise RuntimeError("Index did not become ready")
                 time.sleep(0.1)
-        # A CLI error must not suppress the independent API measurement.
+            stage = "upload"
+        selected = [ids[i] for i in case["selected_documents"]]
+        row["selected_document_ids"] = selected
         for stage in ("search_cli", "answer_api"):
             tick = time.monotonic()
             try:
+                if paid_guard:
+                    paid_guard(1 if stage == "search_cli" else 2)
                 if stage == "search_cli":
                     matches = search(case["question"], selected)
                     row["retrieved"] = matches
@@ -118,6 +122,8 @@ def evaluate_case(case, client, search, prefix, timeout=60):
             except Exception as error:
                 row["errors"].append({"stage": stage, "message": str(error)[:500]})
             row[stage + "_seconds"] = round(time.monotonic() - tick, 6)
+            if paid_guard and row["errors"]:
+                break
     except Exception as error:
         row["errors"].append({"stage": stage, "message": str(error)[:500]})
     finally:
@@ -244,14 +250,19 @@ def main():
             manifest["pilot_policy"] = {"max_calls": 30, "estimated_budget_rub": "10", "worker_attempts": 1,
                                         "input_rub_per_1k": "0.5", "output_rub_per_1k": "1.2", "embedding_rub_per_1k": "0.0101",
                                         "pricing_checked_on": "2026-12-14", "pricing_source": "https://aistudio.yandex.ru/ru/docs/ai-studio/pricing"}
+        def guard(count):
+            check_pilot_usage(client.call("GET", "/api/v1/usage"), initial_usage["day_utc"], count)
+
         with (out / "results.jsonl").open("x", encoding="utf-8") as report:
             for case in cases:
                 if provider == "yandex":
                     check_pilot_usage(client.call("GET", "/api/v1/usage"), initial_usage["day_utc"], len(case["documents"]) + 3)
-                row = evaluate_case(case, client, search, "eval-" + run + "-" + case["id"] + "-")
+                row = evaluate_case(case, client, search, "eval-" + run + "-" + case["id"] + "-",
+                                    paid_guard=guard if provider == "yandex" else None)
                 if provider == "yandex":
                     try:
                         row["usage_after_case"] = client.call("GET", "/api/v1/usage")
+                        check_pilot_usage(row["usage_after_case"], initial_usage["day_utc"], 0)
                     except Exception as error:
                         row["errors"].append({"stage": "usage", "message": str(error)[:500]})
                         row["status"] = "error"
@@ -282,7 +293,7 @@ def main():
             manifest["fatal_error"] = manifest["fatal_error"] or "Final usage verification unavailable or outside pilot policy"
         (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
         summary = summarize(rows)
-        summary.update(fatal_error=manifest["fatal_error"], incomplete_cases=len(cases) - len(rows), cleanup=final_cleanup, provider=provider)
+        summary.update(usage=manifest.get("usage"), usage_error=manifest.get("usage_error"), fatal_error=manifest["fatal_error"], incomplete_cases=len(cases) - len(rows), cleanup=final_cleanup, provider=provider)
         probe = out / "failure-probe.json"
         if probe.exists():
             data = json.loads(probe.read_text(encoding="utf-8"))

@@ -137,6 +137,23 @@ class StubClient:
 
 
 class Runner(unittest.TestCase):
+    def test_paid_failure_stops_before_api(self):
+        for fail_cli in (True, False):
+            client = StubClient()
+            def guard(count):
+                if count == 2:
+                    raise RuntimeError("unknown usage")
+            def search(q, ids):
+                if fail_cli:
+                    raise RuntimeError("CLI failed")
+                return []
+            row = evaluate_case(fixture(), client, search, "eval-owned-", paid_guard=guard)
+            self.assertEqual(row["status"], "error")
+            self.assertEqual(len(row["errors"]), 1)
+            self.assertNotIn("result", row)
+            self.assertEqual("retrieved" in row, not fail_cli)
+            self.assertEqual(set(client.docs), {"foreign"})
+
     def test_api_failure_is_visible_and_owned_documents_are_cleaned(self):
         client = StubClient(fail_api=True)
         row = evaluate_case(fixture(), client, lambda q, ids: [], "eval-owned-case-")
