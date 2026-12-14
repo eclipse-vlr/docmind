@@ -1,5 +1,8 @@
 # Opt-in pilot only. Values arrive from the runner's process, never from Git.
 x-paid: &paid
+  EVAL_RUN_ID: ${EVAL_RUN_ID:?Run required}
+  EVAL_RUN_BUDGET_RUB: '10'
+  EVAL_MAX_CALLS: '30'
   CHAT_PROVIDER: yandex
   EMBEDDING_PROVIDER: yandex
   YANDEX_API_KEY: ${EVAL_YANDEX_API_KEY:?Local key required}
@@ -23,7 +26,6 @@ services:
       <<: *paid
       EVAL_PROVIDER: yandex
       EVAL_ALLOW_PAID_CALLS: 'yes'
-      EVAL_MAX_CALLS: '30'
     networks: [default, provider]
 networks:
   provider: {}

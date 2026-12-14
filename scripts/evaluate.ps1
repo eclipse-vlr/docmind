@@ -35,6 +35,8 @@ $env:EVAL_SPLIT = $Split
 $compose = @('compose', '--project-name', $project, '--env-file', (Join-Path $repo '.env.example'), '-f', (Join-Path $repo 'deploy/compose.evaluate.yml'))
 $code = 1
 $cleanupOK = $false
+$ledgerRequired = $false
+$keepVolume = $false
 try {
     if ($YandexPilot) {
         # Read only these fields. Never execute .env, print it, or copy it to a report.
@@ -69,15 +71,10 @@ try {
     }
     if ($LASTEXITCODE -ne 0) { throw 'Evaluation oracle or failure-cleanup tests failed' }
     & docker @compose images --format json | Set-Content -LiteralPath (Join-Path $ReportDir 'images.json') -Encoding utf8
+    $ledgerRequired = [bool]$YandexPilot
     & docker @compose run --rm evaluate 2>&1 | Tee-Object -FilePath (Join-Path $ReportDir 'run.log')
     $code = $LASTEXITCODE
-    if ($YandexPilot) {
-        # Export numbers and safe status metadata only; model URIs contain a folder ID.
-        $sql = "SELECT COALESCE(json_agg(t ORDER BY id),'[]'::json)::text FROM (SELECT id,day,kind,status,input_tokens,output_tokens,estimated_nanorub,reserved_nanorub,input_rate,output_rate,http_status,duration_ms,prompt_version FROM ai_usage_calls) t"
-        & docker @compose exec -T postgres psql -U docmind -d docmind_eval -At -c $sql |
-            Set-Content -LiteralPath (Join-Path $ReportDir 'ledger.json') -Encoding utf8
-        if ($LASTEXITCODE -ne 0) { throw 'Pilot ledger export failed' }
-    }
+
 }
 catch {
     $code = 1
@@ -85,8 +82,25 @@ catch {
     Write-Warning $_.Exception.Message
 }
 finally {
+    if ($ledgerRequired) {
+        try {
+        & docker @compose stop evaluate worker api 2>&1 | Out-Null
+        if ($LASTEXITCODE) { throw "Cannot freeze ledger" }
+        # Export numbers and safe status metadata only; model URIs contain a folder ID.
+        $sql = "SELECT COALESCE(json_agg(t ORDER BY id),'[]'::json)::text FROM (SELECT id,day,kind,status,input_tokens,output_tokens,estimated_nanorub,reserved_nanorub,input_rate,output_rate,http_status,duration_ms,prompt_version FROM ai_usage_calls) t"
+        & docker @compose exec -T postgres psql -U docmind -d docmind_eval -At -c $sql |
+            Set-Content -LiteralPath (Join-Path $ReportDir 'ledger.json') -Encoding utf8
+        if ($LASTEXITCODE -ne 0) { throw 'Pilot ledger export failed' }
+        } catch {
+            $code = 1
+            $keepVolume = $true
+            Write-Warning "Ledger unavailable. Database volume preserved for $project"
+        }
+    }
     & docker @compose logs --no-color 2>&1 | Set-Content -LiteralPath (Join-Path $ReportDir 'services.log') -Encoding utf8
-    & docker @compose down --volumes --remove-orphans 2>&1 | Set-Content -LiteralPath (Join-Path $ReportDir 'teardown.log') -Encoding utf8
+    $down = @('down', '--remove-orphans')
+    if (-not $keepVolume) { $down += '--volumes' }
+    & docker @compose @down 2>&1 | Set-Content -LiteralPath (Join-Path $ReportDir 'teardown.log') -Encoding utf8
     $downCode = $LASTEXITCODE
     $containers = @(& docker container ls --all --filter "label=com.docker.compose.project=$project" --quiet)
     $containerCode = $LASTEXITCODE

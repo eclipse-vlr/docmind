@@ -150,7 +150,7 @@ def require_isolation(environ):
     if provider == "fake" and any(environ.get(k) for k in ("YANDEX_API_KEY", "YANDEX_FOLDER_ID")):
         raise ValueError("Fake evaluation must not receive credentials")
     if provider == "yandex":
-        policy = {"EVAL_ALLOW_PAID_CALLS": "yes", "EVAL_MAX_CALLS": "30", "AI_DAILY_BUDGET_RUB": "10", "WORKER_MAX_ATTEMPTS": "1",
+        policy = {"EVAL_ALLOW_PAID_CALLS": "yes", "EVAL_MAX_CALLS": "30", "EVAL_RUN_BUDGET_RUB": "10", "AI_DAILY_BUDGET_RUB": "10", "WORKER_MAX_ATTEMPTS": "1",
                   "EMBEDDING_REVISION": "latest", "EMBEDDING_SPACE_EPOCH": "", "AI_CHAT_INPUT_RUB_PER_1K": "0.5",
                   "AI_CHAT_OUTPUT_RUB_PER_1K": "1.2", "AI_EMBEDDING_RUB_PER_1K": "0.0101"}
         if any(environ.get(k) != v for k, v in policy.items()) or not all(environ.get(k) for k in ("YANDEX_API_KEY", "YANDEX_FOLDER_ID")):
@@ -247,7 +247,7 @@ def main():
         if initial_usage["calls"]:
             raise RuntimeError("Evaluation usage ledger is not empty")
         if provider == "yandex":
-            manifest["pilot_policy"] = {"max_calls": 30, "estimated_budget_rub": "10", "worker_attempts": 1,
+            manifest["pilot_policy"] = {"max_calls": 30, "run_budget_rub": "10", "daily_budget_rub": "10", "worker_attempts": 1,
                                         "input_rub_per_1k": "0.5", "output_rub_per_1k": "1.2", "embedding_rub_per_1k": "0.0101",
                                         "pricing_checked_on": "2026-12-14", "pricing_source": "https://aistudio.yandex.ru/ru/docs/ai-studio/pricing"}
         def guard(count):

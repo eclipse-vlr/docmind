@@ -53,6 +53,35 @@ func ensureUsageDay(ctx context.Context, tx pgx.Tx, limit int64) (string, error)
 	return day, err
 }
 
+// The singleton lock serializes all evaluation admissions, even across UTC
+// days. A separate statement sees the previous lock holder's committed call.
+// Settlement can only change a blocking pending entry into a settled one.
+func admitRun(ctx context.Context, tx pgx.Tx, run usage.RunPolicy, reserve int64) error {
+	if _, err := tx.Exec(ctx, `INSERT INTO ai_eval_run(run_id,limit_nanorub,max_calls)
+ VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, run.ID, run.Limit, run.MaxCalls); err != nil {
+		return err
+	}
+	var stored usage.RunPolicy
+	if err := tx.QueryRow(ctx, `SELECT run_id,limit_nanorub,max_calls FROM ai_eval_run FOR UPDATE`).Scan(&stored.ID, &stored.Limit, &stored.MaxCalls); err != nil {
+		return err
+	}
+	if stored != run {
+		return usage.ErrUnavailable
+	}
+	var allowed bool
+	err := tx.QueryRow(ctx, `SELECT count(*) < $1::bigint
+ AND COALESCE(sum(COALESCE(estimated_nanorub,reserved_nanorub)),0) <= $2::bigint
+ AND count(*) FILTER(WHERE status <> 'recorded' OR estimated_nanorub > reserved_nanorub)=0
+ FROM ai_usage_calls`, run.MaxCalls, run.Limit-reserve).Scan(&allowed)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return usage.ErrUnavailable
+	}
+	return nil
+}
+
 func (s *Store) ReserveUsage(ctx context.Context, limit int64, request usage.Request) (int64, error) {
 	if limit <= 0 || limit > 1_000_000*usage.NanoRub || request.Reserved <= 0 || request.Reserved > 1_000_000*usage.NanoRub || request.InputRate <= 0 || request.InputRate > 1_000_000_000 || request.OutputRate < 0 || request.OutputRate > 1_000_000_000 {
 		return 0, usage.ErrUnavailable
@@ -65,6 +94,11 @@ func (s *Store) ReserveUsage(ctx context.Context, limit int64, request usage.Req
 	day, err := ensureUsageDay(ctx, tx, limit)
 	if err != nil {
 		return 0, err
+	}
+	if request.Run.ID != "" {
+		if err := admitRun(ctx, tx, request.Run, request.Reserved); err != nil {
+			return 0, err
+		}
 	}
 	result, err := tx.Exec(ctx, `UPDATE ai_usage_days SET reserved_nanorub=reserved_nanorub+$2
  WHERE day=$1::date AND estimated_nanorub+reserved_nanorub<=limit_nanorub-$2

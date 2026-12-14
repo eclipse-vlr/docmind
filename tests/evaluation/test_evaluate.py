@@ -216,7 +216,7 @@ class PaidPilotPolicy(unittest.TestCase):
     def policy(self):
         return {"EVAL_RUN_ID": "docmind-eval-abc", "EVAL_PROVIDER": "yandex", "CHAT_PROVIDER": "yandex", "EMBEDDING_PROVIDER": "yandex",
                 "DATABASE_URL": "postgres://docmind:eval_local@postgres:5432/docmind_eval?sslmode=disable", "YANDEX_API_KEY": "synthetic-key", "YANDEX_FOLDER_ID": "synthetic-folder",
-                "EVAL_ALLOW_PAID_CALLS": "yes", "EVAL_MAX_CALLS": "30", "AI_DAILY_BUDGET_RUB": "10", "WORKER_MAX_ATTEMPTS": "1",
+                "EVAL_ALLOW_PAID_CALLS": "yes", "EVAL_MAX_CALLS": "30", "EVAL_RUN_BUDGET_RUB": "10", "AI_DAILY_BUDGET_RUB": "10", "WORKER_MAX_ATTEMPTS": "1",
                 "EMBEDDING_REVISION": "latest", "EMBEDDING_SPACE_EPOCH": "", "AI_CHAT_INPUT_RUB_PER_1K": "0.5",
                 "AI_CHAT_OUTPUT_RUB_PER_1K": "1.2", "AI_EMBEDDING_RUB_PER_1K": "0.0101"}
 
