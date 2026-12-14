@@ -290,3 +290,16 @@ class RealFailureCleanup(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class ImageEvidence(unittest.TestCase):
+    def test_requires_all_container_ids(self):
+        from evaluate import verified_images
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "images.json"
+            images = dict.fromkeys(("api", "worker", "evaluate", "migrate", "postgres"), "sha256:" + "a"*64)
+            for bad in (None, {}, dict(images, evaluate=None), dict(images, worker="local")):
+                path.write_text(json.dumps(bad))
+                with self.assertRaises(ValueError):
+                    verified_images(path)
+            path.write_text(json.dumps(images))
+            self.assertEqual(verified_images(path), images)

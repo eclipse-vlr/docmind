@@ -26,7 +26,7 @@ services:
       - database:/var/lib/postgresql/data
       - ./postgres/init.sql:/docker-entrypoint-initdb.d/001-vector.sql:ro
   migrate:
-    image: docmind-evaluation-api:local
+    image: docmind-evaluation-api:${EVAL_RUN_ID:?Run required}
     build:
       context: ..
       target: runtime
@@ -36,7 +36,7 @@ services:
       postgres:
         condition: service_healthy
   api:
-    image: docmind-evaluation-api:local
+    image: docmind-evaluation-api:${EVAL_RUN_ID:?Run required}
     build:
       context: ..
       target: runtime
@@ -49,7 +49,7 @@ services:
       migrate:
         condition: service_completed_successfully
   worker:
-    image: docmind-evaluation-worker:local
+    image: docmind-evaluation-worker:${EVAL_RUN_ID:?Run required}
     build:
       context: ..
       target: worker
@@ -62,7 +62,7 @@ services:
       migrate:
         condition: service_completed_successfully
   evaluate:
-    image: docmind-evaluation-tools:local
+    image: docmind-evaluation-tools:${EVAL_RUN_ID:?Run required}
     build:
       context: ..
       target: evaluation

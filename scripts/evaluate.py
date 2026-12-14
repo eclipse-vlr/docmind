@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import signal
 import subprocess
 import time
@@ -188,6 +189,15 @@ def source_hash(root):
     return digest.hexdigest()
 
 
+def verified_images(path):
+    images = json.loads(path.read_text(encoding="utf-8"))
+    required = {"postgres", "migrate", "api", "worker", "evaluate"}
+    if not isinstance(images, dict) or set(images) != required or not all(
+            isinstance(v, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", v) for v in images.values()):
+        raise ValueError("Incomplete container image evidence")
+    return images
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", type=Path, default=Path("/eval/testdata/rag-eval.json"))
@@ -206,7 +216,7 @@ def main():
         cases = [c for c in cases if args.split == "all" or c["split"] == args.split]
     out = args.report_dir
     out.mkdir(parents=True, exist_ok=True)
-    manifest = {"schema_version": 1, "run_id": run, "started_at": utc_now(), "git_sha": os.environ["EVAL_CODE_SHA"],
+    manifest = {"schema_version": 2, "images": verified_images(out / "images.json"), "run_id": run, "started_at": utc_now(), "git_sha": os.environ["EVAL_CODE_SHA"],
                 "git_dirty": os.environ["EVAL_CODE_DIRTY"].lower() == "true", "source_sha256": source_hash(Path("/eval/source")),
                 "dataset_sha256": hashlib.sha256(args.dataset.read_bytes()).hexdigest(), "case_ids": [c["id"] for c in cases],
                 "python_version": platform.python_version(),

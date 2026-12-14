@@ -63,17 +63,33 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Evaluation image build failed' }
     if ($YandexPilot) {
         # No model requests, no keys and no live ingestion in the oracle tests.
-        & docker run --rm --network none --entrypoint python docmind-evaluation-tools:local -m unittest discover -s /eval/source/tests/evaluation -v 2>&1 |
+        & docker run --rm --network none --entrypoint python "docmind-evaluation-tools:$project" -m unittest discover -s /eval/source/tests/evaluation -v 2>&1 |
             Tee-Object -FilePath (Join-Path $ReportDir 'oracle-tests.log')
     } else {
         & docker @compose run --rm --entrypoint python evaluate -m unittest discover -s /eval/source/tests/evaluation -v 2>&1 |
             Tee-Object -FilePath (Join-Path $ReportDir 'oracle-tests.log')
     }
     if ($LASTEXITCODE -ne 0) { throw 'Evaluation oracle or failure-cleanup tests failed' }
-    & docker @compose images --format json | Set-Content -LiteralPath (Join-Path $ReportDir 'images.json') -Encoding utf8
+    & docker @compose up -d --no-build api worker
+    if ($LASTEXITCODE) { throw 'Service startup failed' }
+    & docker @compose up --no-start --no-deps --no-build evaluate
+    if ($LASTEXITCODE) { throw 'Evaluator creation failed' }
+    $images = @{}
+    foreach ($service in 'postgres','migrate','api','worker','evaluate') {
+        $container = & docker @compose ps -aq $service
+        if ($LASTEXITCODE -or @($container).Count -ne 1) { throw "Missing or ambiguous container for $service" }
+        $image = & docker inspect --format '{{.Image}}' $container
+        if ($LASTEXITCODE -or $image -cnotmatch '^sha256:[a-f0-9]{64}$') { throw "Invalid image for $service" }
+        $images[$service] = $image
+    }
+    $images | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $ReportDir 'images.json') -Encoding utf8
     $ledgerRequired = [bool]$YandexPilot
-    & docker @compose run --rm evaluate 2>&1 | Tee-Object -FilePath (Join-Path $ReportDir 'run.log')
+    & docker start -a $container 2>&1 | Tee-Object -FilePath (Join-Path $ReportDir 'run.log')
     $code = $LASTEXITCODE
+    if ($code -eq 0) {
+        $state = & docker inspect --format '{{.State.Status}}/{{.State.ExitCode}}' $container
+        if ($LASTEXITCODE -or $state -ne 'exited/0') { throw 'Evaluator did not exit successfully' }
+    }
 
 }
 catch {
@@ -84,13 +100,13 @@ catch {
 finally {
     if ($ledgerRequired) {
         try {
-        & docker @compose stop evaluate worker api 2>&1 | Out-Null
-        if ($LASTEXITCODE) { throw "Cannot freeze ledger" }
-        # Export numbers and safe status metadata only; model URIs contain a folder ID.
-        $sql = "SELECT COALESCE(json_agg(t ORDER BY id),'[]'::json)::text FROM (SELECT id,day,kind,status,input_tokens,output_tokens,estimated_nanorub,reserved_nanorub,input_rate,output_rate,http_status,duration_ms,prompt_version FROM ai_usage_calls) t"
-        & docker @compose exec -T postgres psql -U docmind -d docmind_eval -At -c $sql |
-            Set-Content -LiteralPath (Join-Path $ReportDir 'ledger.json') -Encoding utf8
-        if ($LASTEXITCODE -ne 0) { throw 'Pilot ledger export failed' }
+            & docker @compose stop evaluate worker api 2>&1 | Out-Null
+            if ($LASTEXITCODE) { throw "Cannot freeze ledger" }
+            # Export numbers and safe status metadata only; model URIs contain a folder ID.
+            $sql = "SELECT COALESCE(json_agg(t ORDER BY id),'[]'::json)::text FROM (SELECT id,day,kind,status,input_tokens,output_tokens,estimated_nanorub,reserved_nanorub,input_rate,output_rate,http_status,duration_ms,prompt_version FROM ai_usage_calls) t"
+            & docker @compose exec -T postgres psql -U docmind -d docmind_eval -At -c $sql |
+                Set-Content -LiteralPath (Join-Path $ReportDir 'ledger.json') -Encoding utf8
+            if ($LASTEXITCODE -ne 0) { throw 'Pilot ledger export failed' }
         } catch {
             $code = 1
             $keepVolume = $true
@@ -102,6 +118,11 @@ finally {
     if (-not $keepVolume) { $down += '--volumes' }
     & docker @compose @down 2>&1 | Set-Content -LiteralPath (Join-Path $ReportDir 'teardown.log') -Encoding utf8
     $downCode = $LASTEXITCODE
+    foreach ($role in 'api','tools','worker') {
+        $tag = "docmind-evaluation-${role}:$project"
+        & docker image rm $tag 2>&1 | Out-Null
+        if ($LASTEXITCODE -and $code -eq 0) { $downCode = 1 }
+    }
     $containers = @(& docker container ls --all --filter "label=com.docker.compose.project=$project" --quiet)
     $containerCode = $LASTEXITCODE
     $volumes = @(& docker volume ls --filter "label=com.docker.compose.project=$project" --quiet)
