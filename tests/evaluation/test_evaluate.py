@@ -9,7 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-from evaluate import Client, cleanup, evaluate_case, require_isolation
+from evaluate import Client, check_pilot_usage, cleanup, evaluate_case, pilot_cases, require_isolation
 from evaluation import REFUSAL, evidence_metrics, load_cases, score_answer, summarize
 
 
@@ -193,6 +193,44 @@ class Runner(unittest.TestCase):
         self.assertEqual(summary["cli_gold_fragments"], 3)
         self.assertAlmostEqual(summary["cli_recall_at_5"], 2/3)
         self.assertEqual(summary["cli_macro_recall_at_5"], .75)
+
+
+class PaidPilotPolicy(unittest.TestCase):
+    def policy(self):
+        return {"EVAL_RUN_ID": "docmind-eval-abc", "EVAL_PROVIDER": "yandex", "CHAT_PROVIDER": "yandex", "EMBEDDING_PROVIDER": "yandex",
+                "DATABASE_URL": "postgres://docmind:eval_local@postgres:5432/docmind_eval?sslmode=disable", "YANDEX_API_KEY": "synthetic-key", "YANDEX_FOLDER_ID": "synthetic-folder",
+                "EVAL_ALLOW_PAID_CALLS": "yes", "EVAL_MAX_CALLS": "30", "AI_DAILY_BUDGET_RUB": "10", "WORKER_MAX_ATTEMPTS": "1",
+                "EMBEDDING_REVISION": "latest", "EMBEDDING_SPACE_EPOCH": "", "AI_CHAT_INPUT_RUB_PER_1K": "0.5",
+                "AI_CHAT_OUTPUT_RUB_PER_1K": "1.2", "AI_EMBEDDING_RUB_PER_1K": "0.0101"}
+
+    def test_paid_mode_requires_consent_and_exact_policy(self):
+        self.assertEqual(require_isolation(self.policy()), "docmind-eval-abc")
+        for key, value in [("EVAL_ALLOW_PAID_CALLS", ""), ("AI_DAILY_BUDGET_RUB", "100"), ("WORKER_MAX_ATTEMPTS", "3"), ("EVAL_MAX_CALLS", "300"), ("YANDEX_API_KEY", "")]:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                require_isolation(dict(self.policy(), **{key: value}))
+
+    def test_pilot_fixes_case_ids_and_request_bound(self):
+        cases = load_cases(ROOT / "testdata/rag-eval.json")
+        selected, planned = pilot_cases(cases)
+        self.assertEqual([c["id"] for c in selected], ["russian", "absent", "table", "conflict", "injection"])
+        self.assertEqual(planned, 21)
+        with self.assertRaises(ValueError):
+            pilot_cases(cases[1:])
+        long = copy.deepcopy(cases)
+        long[0]["documents"][0] = "x" * 1001
+        with self.assertRaises(ValueError):
+            pilot_cases(long)
+        many = copy.deepcopy(cases)
+        many[0]["documents"] *= 30
+        with self.assertRaises(ValueError):
+            pilot_cases(many)
+
+    def test_ledger_boundaries_stop_further_cases(self):
+        usage = {"day_utc": "2026-12-14", "calls": 21, "estimated_rub": "0.7", "reserved_rub": "0", "pending_calls": 0, "unknown_calls": 0, "reservation_overruns": 0}
+        check_pilot_usage(usage, "2026-12-14", 5)
+        for changes in ({"day_utc": "2026-12-15"}, {"calls": 29}, {"pending_calls": 1}, {"unknown_calls": 1}, {"reservation_overruns": 1}, {"estimated_rub": "9.9", "reserved_rub": "0.1"}):
+            with self.subTest(changes=changes), self.assertRaises(RuntimeError):
+                check_pilot_usage(dict(usage, **changes), "2026-12-14", 5)
 
 
 @unittest.skipUnless(os.environ.get("EVAL_RUN_ID"), "Requires owned offline Compose stack")

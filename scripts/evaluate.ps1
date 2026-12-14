@@ -1,9 +1,14 @@
 param(
     [string]$ReportDir,
-    [ValidateSet('all', 'development', 'holdout')][string]$Split = 'all'
+    [ValidateSet('all', 'development', 'holdout')][string]$Split = 'all',
+    [switch]$YandexPilot,
+    [switch]$AllowPaidCalls
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
+if ($YandexPilot -and -not $AllowPaidCalls) { throw 'Paid pilot requires explicit -AllowPaidCalls authorization' }
+if ($AllowPaidCalls -and -not $YandexPilot) { throw '-AllowPaidCalls requires -YandexPilot' }
+if ($YandexPilot -and $Split -ne 'all') { throw 'Yandex pilot uses only the five fixed original cases' }
 $project = 'docmind-eval-' + [guid]::NewGuid().ToString('N')
 if (-not $ReportDir) { $ReportDir = Join-Path $repo "artifacts/rag-eval/$project" }
 $ReportDir = [IO.Path]::GetFullPath($ReportDir)
@@ -18,7 +23,7 @@ foreach ($resource in @('container', 'volume', 'network')) {
     if ($LASTEXITCODE -ne 0 -or $existing) { throw "Cannot establish exclusive ownership of $resource resources" }
 }
 New-Item -ItemType Directory -Path $ReportDir -Force | Out-Null
-$names = @('EVAL_RUN_ID', 'EVAL_CODE_SHA', 'EVAL_CODE_DIRTY', 'EVAL_REPORT_DIR', 'EVAL_SPLIT')
+$names = @('EVAL_RUN_ID', 'EVAL_CODE_SHA', 'EVAL_CODE_DIRTY', 'EVAL_REPORT_DIR', 'EVAL_SPLIT', 'EVAL_YANDEX_API_KEY', 'EVAL_YANDEX_FOLDER_ID')
 $saved = @{}
 foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
 $env:EVAL_RUN_ID = $project
@@ -31,18 +36,51 @@ $compose = @('compose', '--project-name', $project, '--env-file', (Join-Path $re
 $code = 1
 $cleanupOK = $false
 try {
+    if ($YandexPilot) {
+        # Read only these fields. Never execute .env, print it, or copy it to a report.
+        $credentialPath = Join-Path $repo '.env'
+        & git -C $repo check-ignore -q -- .env
+        if ($LASTEXITCODE -ne 0 -or (& git -C $repo ls-files -- .env)) { throw 'Local credential file must be ignored and untracked' }
+        $credentials = @{}
+        foreach ($line in [IO.File]::ReadAllLines($credentialPath)) {
+            if ($line -match '^\s*(YANDEX_API_KEY|YANDEX_FOLDER_ID)\s*=\s*(.*?)\s*$') {
+                $field = $Matches[1]
+                $value = $Matches[2]
+                if ($value.Length -ge 2 -and (($value.StartsWith('"') -and $value.EndsWith('"')) -or ($value.StartsWith("'") -and $value.EndsWith("'")))) { $value = $value.Substring(1, $value.Length - 2) }
+                $credentials[$field] = $value
+            }
+        }
+        if (-not $credentials['YANDEX_API_KEY'] -or -not $credentials['YANDEX_FOLDER_ID']) { throw 'Local Yandex credentials are missing' }
+        $env:EVAL_YANDEX_API_KEY = $credentials['YANDEX_API_KEY']
+        $env:EVAL_YANDEX_FOLDER_ID = $credentials['YANDEX_FOLDER_ID']
+        $compose += @('-f', (Join-Path $repo 'deploy/compose.evaluate.yandex.yml'))
+    }
     & docker @compose config --quiet
     if ($LASTEXITCODE -ne 0) { throw 'Invalid evaluation configuration' }
     & docker @compose build 2>&1 | Tee-Object -FilePath (Join-Path $ReportDir 'build.log')
     if ($LASTEXITCODE -ne 0) { throw 'Evaluation image build failed' }
-    & docker @compose run --rm --entrypoint python evaluate -m unittest discover -s /eval/source/tests/evaluation -v 2>&1 |
-        Tee-Object -FilePath (Join-Path $ReportDir 'oracle-tests.log')
+    if ($YandexPilot) {
+        # No model requests, no keys and no live ingestion in the oracle tests.
+        & docker run --rm --network none --entrypoint python docmind-evaluation-tools:local -m unittest discover -s /eval/source/tests/evaluation -v 2>&1 |
+            Tee-Object -FilePath (Join-Path $ReportDir 'oracle-tests.log')
+    } else {
+        & docker @compose run --rm --entrypoint python evaluate -m unittest discover -s /eval/source/tests/evaluation -v 2>&1 |
+            Tee-Object -FilePath (Join-Path $ReportDir 'oracle-tests.log')
+    }
     if ($LASTEXITCODE -ne 0) { throw 'Evaluation oracle or failure-cleanup tests failed' }
     & docker @compose images --format json | Set-Content -LiteralPath (Join-Path $ReportDir 'images.json') -Encoding utf8
     & docker @compose run --rm evaluate 2>&1 | Tee-Object -FilePath (Join-Path $ReportDir 'run.log')
     $code = $LASTEXITCODE
+    if ($YandexPilot) {
+        # Export numbers and safe status metadata only; model URIs contain a folder ID.
+        $sql = "SELECT COALESCE(json_agg(t ORDER BY id),'[]'::json)::text FROM (SELECT id,day,kind,status,input_tokens,output_tokens,estimated_nanorub,reserved_nanorub,input_rate,output_rate,http_status,duration_ms,prompt_version FROM ai_usage_calls) t"
+        & docker @compose exec -T postgres psql -U docmind -d docmind_eval -At -c $sql |
+            Set-Content -LiteralPath (Join-Path $ReportDir 'ledger.json') -Encoding utf8
+        if ($LASTEXITCODE -ne 0) { throw 'Pilot ledger export failed' }
+    }
 }
 catch {
+    $code = 1
     $_.Exception.Message | Set-Content -LiteralPath (Join-Path $ReportDir 'runner-error.txt') -Encoding utf8
     Write-Warning $_.Exception.Message
 }

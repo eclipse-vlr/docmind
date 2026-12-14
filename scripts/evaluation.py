@@ -156,7 +156,8 @@ def summarize(rows):
 def write_summary(path, summary, rows):
     def value(number):
         return "—" if number is None else f"{number:.3f}"
-    lines = ["# Базовая оценка RAG", "", "Локальные fake-провайдеры. Это проверка механики, не оценка качества Yandex.", "",
+    label = "Живой пилот Yandex на пяти исходных случаях. Это небольшой development-набор; holdout не проверялся." if summary.get("provider") == "yandex" else "Локальные fake-провайдеры. Это проверка механики, не оценка качества Yandex."
+    lines = ["# Базовая оценка RAG", "", label, "",
              "Метрики считаются по успешно измеренным этапам; ошибки и знаменатели показаны отдельно.", "",
              "| Набор | Случаи | CLI измерен | API измерен | CLI recall@5 | CLI MRR@5 | Цитаты API recall@5 | Полнота фактов | Ошибки |", "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for name, g in [("Все", summary["all"]), *summary["splits"].items()]:

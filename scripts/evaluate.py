@@ -1,6 +1,7 @@
-"""Evaluate only the owned, offline Compose stack started by evaluate.ps1."""
+"""Evaluate an owned Compose stack; the paid pilot is explicit and bounded."""
 import argparse
 from datetime import datetime, timezone
+from decimal import Decimal
 import hashlib
 import json
 import os
@@ -136,10 +137,41 @@ def require_isolation(environ):
     run = environ.get("EVAL_RUN_ID", "")
     if not run.startswith("docmind-eval-") or not run[len("docmind-eval-"):].isalnum():
         raise ValueError("Use scripts/evaluate.ps1: owned evaluation environment required")
-    expected = {"CHAT_PROVIDER": "fake", "EMBEDDING_PROVIDER": "fake", "DATABASE_URL": "postgres://docmind:eval_local@postgres:5432/docmind_eval?sslmode=disable"}
-    if any(environ.get(k) != v for k, v in expected.items()) or any(environ.get(k) for k in ("YANDEX_API_KEY", "YANDEX_FOLDER_ID")):
-        raise ValueError("Evaluation requires isolated database and fake providers without keys")
+    provider = environ.get("EVAL_PROVIDER", "fake")
+    expected = {"CHAT_PROVIDER": provider, "EMBEDDING_PROVIDER": provider, "DATABASE_URL": "postgres://docmind:eval_local@postgres:5432/docmind_eval?sslmode=disable"}
+    if provider not in ("fake", "yandex") or any(environ.get(k) != v for k, v in expected.items()):
+        raise ValueError("Evaluation requires the owned database and matching providers")
+    if provider == "fake" and any(environ.get(k) for k in ("YANDEX_API_KEY", "YANDEX_FOLDER_ID")):
+        raise ValueError("Fake evaluation must not receive credentials")
+    if provider == "yandex":
+        policy = {"EVAL_ALLOW_PAID_CALLS": "yes", "EVAL_MAX_CALLS": "30", "AI_DAILY_BUDGET_RUB": "10", "WORKER_MAX_ATTEMPTS": "1",
+                  "EMBEDDING_REVISION": "latest", "EMBEDDING_SPACE_EPOCH": "", "AI_CHAT_INPUT_RUB_PER_1K": "0.5",
+                  "AI_CHAT_OUTPUT_RUB_PER_1K": "1.2", "AI_EMBEDDING_RUB_PER_1K": "0.0101"}
+        if any(environ.get(k) != v for k, v in policy.items()) or not all(environ.get(k) for k in ("YANDEX_API_KEY", "YANDEX_FOLDER_ID")):
+            raise ValueError("Paid pilot needs explicit consent, bounded calls, budget, prices and no retries")
     return run
+
+
+PILOT_IDS = ("russian", "absent", "table", "conflict", "injection")
+
+
+def pilot_cases(cases):
+    selected = [next((c for c in cases if c["id"] == cid), None) for cid in PILOT_IDS]
+    if any(c is None for c in selected) or any(len(text) > 1000 for c in selected for text in c["documents"]):
+        raise ValueError("Pilot requires five original cases with single-chunk documents")
+    planned = sum(len(c["documents"]) + 3 for c in selected)
+    if planned > 30:
+        raise ValueError("Pilot request plan exceeds the authorized bound")
+    return selected, planned
+
+
+def check_pilot_usage(usage, day, upcoming_calls):
+    if usage["day_utc"] != day or usage["calls"] + upcoming_calls > 30:
+        raise RuntimeError("Pilot stopped at UTC day or request-count boundary")
+    if usage["unknown_calls"] or usage["pending_calls"] or usage["reservation_overruns"]:
+        raise RuntimeError("Pilot stopped: unresolved usage requires review")
+    if Decimal(usage["estimated_rub"]) + Decimal(usage["reserved_rub"]) >= Decimal("10"):
+        raise RuntimeError("Pilot estimated budget exhausted")
 
 
 def source_hash(root):
@@ -157,15 +189,26 @@ def main():
     parser.add_argument("--split", choices=("all", "development", "holdout"), default="all")
     args = parser.parse_args()
     run = require_isolation(os.environ)
+    provider = os.environ.get("EVAL_PROVIDER", "fake")
     cases = load_cases(args.dataset)
-    cases = [c for c in cases if args.split == "all" or c["split"] == args.split]
+    planned_calls = None
+    if provider == "yandex":
+        if args.split != "all":
+            raise ValueError("Paid pilot does not accept a split override")
+        cases, planned_calls = pilot_cases(cases)
+    else:
+        cases = [c for c in cases if args.split == "all" or c["split"] == args.split]
     out = args.report_dir
     out.mkdir(parents=True, exist_ok=True)
     manifest = {"schema_version": 1, "run_id": run, "started_at": utc_now(), "git_sha": os.environ["EVAL_CODE_SHA"],
                 "git_dirty": os.environ["EVAL_CODE_DIRTY"].lower() == "true", "source_sha256": source_hash(Path("/eval/source")),
                 "dataset_sha256": hashlib.sha256(args.dataset.read_bytes()).hexdigest(), "case_ids": [c["id"] for c in cases],
                 "python_version": platform.python_version(),
-                "settings": {"embedding_provider": "fake", "chat_provider": "fake", "embedding_model": "fake-hash-v2-256", "embedding_dimensions": 256,
+                "planned_max_calls": planned_calls,
+                "settings": {"embedding_provider": provider, "chat_provider": provider,
+                             "embedding_model": "fake-hash-v2-256" if provider == "fake" else "yandex:text-embeddings-v2:256",
+                             "chat_model": "fake" if provider == "fake" else "aliceai-llm",
+                             "embedding_revision": "latest" if provider == "yandex" else None, "embedding_dimensions": 256,
                              "top_k": 5, "split": args.split, "chunking": "unchanged: 1000/200 runes", "base_url": "http://api:8080"}}
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     client, rows = Client("http://api:8080"), []
@@ -181,6 +224,7 @@ def main():
 
     signal.signal(signal.SIGTERM, interrupted)
     fatal = None
+    initial_usage = None
     try:
         deadline = time.monotonic() + 60
         while True:
@@ -193,13 +237,30 @@ def main():
                 time.sleep(.2)
         if client.documents():
             raise RuntimeError("Evaluation database is not empty; refusing to modify documents")
+        initial_usage = client.call("GET", "/api/v1/usage")
+        if initial_usage["calls"]:
+            raise RuntimeError("Evaluation usage ledger is not empty")
+        if provider == "yandex":
+            manifest["pilot_policy"] = {"max_calls": 30, "estimated_budget_rub": "10", "worker_attempts": 1,
+                                        "input_rub_per_1k": "0.5", "output_rub_per_1k": "1.2", "embedding_rub_per_1k": "0.0101",
+                                        "pricing_checked_on": "2026-12-14", "pricing_source": "https://aistudio.yandex.ru/ru/docs/ai-studio/pricing"}
         with (out / "results.jsonl").open("x", encoding="utf-8") as report:
             for case in cases:
+                if provider == "yandex":
+                    check_pilot_usage(client.call("GET", "/api/v1/usage"), initial_usage["day_utc"], len(case["documents"]) + 3)
                 row = evaluate_case(case, client, search, "eval-" + run + "-" + case["id"] + "-")
+                if provider == "yandex":
+                    try:
+                        row["usage_after_case"] = client.call("GET", "/api/v1/usage")
+                    except Exception as error:
+                        row["errors"].append({"stage": "usage", "message": str(error)[:500]})
+                        row["status"] = "error"
                 rows.append(row)
                 report.write(json.dumps(row, ensure_ascii=False) + "\n")
                 report.flush()
                 print(case["id"], row["status"], flush=True)
+                if provider == "yandex" and row["errors"]:
+                    raise RuntimeError("Pilot stopped after first infrastructure/provider error; no automatic retry")
     except (Exception, KeyboardInterrupt) as error:
         fatal = str(error) or type(error).__name__
     finally:
@@ -208,13 +269,20 @@ def main():
         manifest.update(finished_at=utc_now(), fatal_error=fatal, completed_cases=len(rows))
         try:
             manifest["usage"] = client.call("GET", "/api/v1/usage")
-            if manifest["usage"]["calls"] != 0:
+            if provider == "fake" and manifest["usage"]["calls"] != 0:
                 manifest["fatal_error"] = "Fake evaluation unexpectedly recorded paid attempts"
+            if provider == "yandex" and manifest["usage"]["calls"] > 30:
+                manifest["fatal_error"] = "Paid pilot exceeded request-count policy"
+            if provider == "yandex":
+                if initial_usage is None:
+                    raise RuntimeError("Pilot did not initialize its usage ledger")
+                check_pilot_usage(manifest["usage"], initial_usage["day_utc"], 0)
         except Exception as error:
             manifest["usage_error"] = str(error)
+            manifest["fatal_error"] = manifest["fatal_error"] or "Final usage verification unavailable or outside pilot policy"
         (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
         summary = summarize(rows)
-        summary.update(fatal_error=manifest["fatal_error"], incomplete_cases=len(cases) - len(rows), cleanup=final_cleanup)
+        summary.update(fatal_error=manifest["fatal_error"], incomplete_cases=len(cases) - len(rows), cleanup=final_cleanup, provider=provider)
         probe = out / "failure-probe.json"
         if probe.exists():
             data = json.loads(probe.read_text(encoding="utf-8"))

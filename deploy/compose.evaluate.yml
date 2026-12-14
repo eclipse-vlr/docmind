@@ -71,6 +71,7 @@ services:
       EVAL_RUN_ID: ${EVAL_RUN_ID:?Use scripts/evaluate.ps1}
       EVAL_CODE_SHA: ${EVAL_CODE_SHA:?Use scripts/evaluate.ps1}
       EVAL_CODE_DIRTY: ${EVAL_CODE_DIRTY:?Use scripts/evaluate.ps1}
+      EVAL_PROVIDER: fake
     command: ['--split', '${EVAL_SPLIT:-all}']
     volumes:
       - type: bind
