@@ -172,6 +172,20 @@ func TestQuestionsProviderFailuresAndFabricatedSources(t *testing.T) {
 		return llm.ChatResult{Answer: "fabricated answer", SourceIDs: []string{"s99"}}, nil
 	})
 	askHTTP(t, questionsHandler(f, chat), "PostgreSQL", []string{d.ID}, 502)
+	var logs strings.Builder
+	service := rag.NewQuestions(rag.NewSearcher(f.repo, llm.Fake{}), chat)
+	handler := httpapi.NewHandler(f.repo.SchemaReady, time.Second, slog.New(slog.NewJSONHandler(&logs, nil)), f.service, &httpapi.QuestionOptions{Service: service, Timeout: 2 * time.Second})
+	askHTTP(t, handler, "PostgreSQL", []string{d.ID}, 502)
+	if !strings.Contains(logs.String(), `"reason":"invalid_sources"`) || strings.Contains(logs.String(), "fabricated answer") {
+		t.Fatal("unsafe or missing rejection reason")
+	}
+	chat = questionChatFunc(func(context.Context, llm.ChatRequest) (llm.ChatResult, error) {
+		return llm.ChatResult{InsufficientContext: true, SourceIDs: []string{}}, nil
+	})
+	out := askHTTP(t, questionsHandler(f, chat), "PostgreSQL", []string{d.ID}, 200)
+	if out.Answer != rag.InsufficientAnswer || out.Sources == nil || len(out.Sources) != 0 {
+		t.Fatal(out)
+	}
 }
 
 func questionPDF() []byte {

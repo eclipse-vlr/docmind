@@ -176,3 +176,19 @@ func TestYandexChatCancellationAndTimeout(t *testing.T) {
 		t.Fatal("client timeout not classified", err)
 	}
 }
+
+func TestChatFailureReasons(t *testing.T) {
+	for reason, payload := range map[string]string{
+		"missing_text":          "",
+		"invalid_payload":       "private:not-json",
+		"missing_field":         "{}",
+		"contradictory_context": `{"answer":"","source_ids":["s1"],"insufficient_context":true}`,
+		"invalid_sources":       `{"answer":"private","source_ids":["s3"],"insufficient_context":false}`,
+	} {
+		raw, _ := json.Marshal(chatResponse(payload))
+		_, err := decodeChatResponse(raw, chatInput())
+		if !errors.Is(err, ErrResponse) || ChatFailureReason(err) != reason || strings.Contains(err.Error(), "private") {
+			t.Errorf("%s: %v / %s", reason, err, ChatFailureReason(err))
+		}
+	}
+}

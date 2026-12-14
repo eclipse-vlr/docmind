@@ -190,7 +190,9 @@ func (h *questionHandlers) fail(w http.ResponseWriter, r *http.Request, err erro
 	if status == 503 {
 		w.Header().Set("Retry-After", "1")
 	}
-	if status >= 500 {
+	if status == 502 {
+		h.logger.WarnContext(r.Context(), "question_failed", "request_id", RequestID(r.Context()), "code", code, "reason", llm.ChatFailureReason(err))
+	} else if status >= 500 {
 		h.logger.WarnContext(r.Context(), "question_failed", "request_id", RequestID(r.Context()), "code", code)
 	}
 	writeError(w, status, code, message)

@@ -3,6 +3,7 @@ package llm
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -72,6 +73,9 @@ func (p *YandexChat) Chat(ctx context.Context, in ChatRequest) (ChatResult, erro
 		return ChatResult{}, ErrInput
 	}
 	raw, err := yandexRequest(ctx, p.client, p.endpoint, p.key, p.folder, body, maxChatResponseBytes, p.meter, "chat")
+	if errors.Is(err, ErrRejected) {
+		return ChatResult{}, &chatFailure{err, "http_status"}
+	}
 	if err != nil {
 		return ChatResult{}, err
 	}
@@ -80,7 +84,7 @@ func (p *YandexChat) Chat(ctx context.Context, in ChatRequest) (ChatResult, erro
 
 func decodeChatResponse(raw []byte, in ChatRequest) (ChatResult, error) {
 	if !utf8.Valid(raw) {
-		return ChatResult{}, ErrResponse
+		return ChatResult{}, &chatFailure{ErrResponse, "invalid_envelope"}
 	}
 	var response struct {
 		Status string          `json:"status"`
@@ -95,8 +99,11 @@ func decodeChatResponse(raw []byte, in ChatRequest) (ChatResult, error) {
 			} `json:"content"`
 		} `json:"output"`
 	}
-	if json.Unmarshal(raw, &response) != nil || response.Status != "completed" || (len(response.Error) > 0 && string(response.Error) != "null") {
-		return ChatResult{}, ErrResponse
+	if json.Unmarshal(raw, &response) != nil {
+		return ChatResult{}, &chatFailure{ErrResponse, "invalid_envelope"}
+	}
+	if response.Status != "completed" || (len(response.Error) > 0 && string(response.Error) != "null") {
+		return ChatResult{}, &chatFailure{ErrResponse, "response_status"}
 	}
 	text := ""
 	parts := 0
@@ -105,15 +112,15 @@ func decodeChatResponse(raw []byte, in ChatRequest) (ChatResult, error) {
 			continue
 		}
 		if item.Type != "message" || item.Role != "assistant" || item.Status != "completed" {
-			return ChatResult{}, ErrResponse
+			return ChatResult{}, &chatFailure{ErrResponse, "message_status"}
 		}
 		for _, part := range item.Content {
 			if part.Type == "refusal" {
-				return ChatResult{}, ErrRejected
+				return ChatResult{}, &chatFailure{ErrRejected, "provider_refusal"}
 			}
 			parts++
 			if part.Type != "output_text" || parts != 1 {
-				return ChatResult{}, ErrResponse
+				return ChatResult{}, &chatFailure{ErrResponse, "invalid_content"}
 			}
 			text = part.Text
 		}
@@ -125,11 +132,17 @@ func decodeChatResponse(raw []byte, in ChatRequest) (ChatResult, error) {
 	}
 	decoder := json.NewDecoder(strings.NewReader(text))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&payload) != nil || payload.Answer == nil || payload.SourceIDs == nil || payload.Insufficient == nil {
-		return ChatResult{}, ErrResponse
+	if strings.TrimSpace(text) == "" {
+		return ChatResult{}, &chatFailure{ErrResponse, "missing_text"}
+	}
+	if decoder.Decode(&payload) != nil {
+		return ChatResult{}, &chatFailure{ErrResponse, "invalid_payload"}
+	}
+	if payload.Answer == nil || payload.SourceIDs == nil || payload.Insufficient == nil {
+		return ChatResult{}, &chatFailure{ErrResponse, "missing_field"}
 	}
 	if decoder.Decode(new(any)) != io.EOF {
-		return ChatResult{}, ErrResponse
+		return ChatResult{}, &chatFailure{ErrResponse, "invalid_payload"}
 	}
 	out := ChatResult{Answer: *payload.Answer, SourceIDs: *payload.SourceIDs, InsufficientContext: *payload.Insufficient}
 	if err := ValidateChatResult(in, out); err != nil {
