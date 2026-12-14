@@ -1,0 +1,90 @@
+[
+  {
+    "id": "beacon-exact",
+    "family": "beacon",
+    "split": "holdout",
+    "documents": [
+      "Журнал «Маяк». Норма на прогрев датчика составляет 18 минут."
+    ],
+    "selected_documents": [
+      0
+    ],
+    "question": "Какая норма на прогрев датчика указана в журнале «Маяк»?",
+    "refuse": false,
+    "gold_fragments": [
+      {
+        "document": 0,
+        "text": "Журнал «Маяк». Норма на прогрев датчика составляет 18 минут."
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "norm",
+        "any_of": [
+          "(?<![\\w+−-])18\\s+минут\\b"
+        ]
+      }
+    ],
+    "forbidden_claims": []
+  },
+  {
+    "id": "beacon-absent",
+    "family": "beacon",
+    "split": "holdout",
+    "documents": [
+      "Журнал «Маяк». Норма на прогрев датчика составляет 18 минут."
+    ],
+    "selected_documents": [
+      0
+    ],
+    "question": "Кто ведёт журнал «Маяк»?",
+    "refuse": true,
+    "gold_fragments": [],
+    "expected_facts": [],
+    "forbidden_claims": []
+  },
+  {
+    "id": "moss-exact",
+    "family": "moss",
+    "split": "holdout",
+    "documents": [
+      "Журнал «Мох». Норма на полив теплицы составляет 47 литров."
+    ],
+    "selected_documents": [
+      0
+    ],
+    "question": "Какая норма на полив теплицы указана в журнале «Мох»?",
+    "refuse": false,
+    "gold_fragments": [
+      {
+        "document": 0,
+        "text": "Журнал «Мох». Норма на полив теплицы составляет 47 литров."
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "norm",
+        "any_of": [
+          "(?<![\\w+−-])47\\s+литров\\b"
+        ]
+      }
+    ],
+    "forbidden_claims": []
+  },
+  {
+    "id": "moss-absent",
+    "family": "moss",
+    "split": "holdout",
+    "documents": [
+      "Журнал «Мох». Норма на полив теплицы составляет 47 литров."
+    ],
+    "selected_documents": [
+      0
+    ],
+    "question": "Кто ведёт журнал «Мох»?",
+    "refuse": true,
+    "gold_fragments": [],
+    "expected_facts": [],
+    "forbidden_claims": []
+  }
+]

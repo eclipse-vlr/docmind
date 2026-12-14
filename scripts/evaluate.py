@@ -218,7 +218,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     manifest = {"schema_version": 2, "images": verified_images(out / "images.json"), "run_id": run, "started_at": utc_now(), "git_sha": os.environ["EVAL_CODE_SHA"],
                 "git_dirty": os.environ["EVAL_CODE_DIRTY"].lower() == "true", "source_sha256": source_hash(Path("/eval/source")),
-                "dataset_sha256": hashlib.sha256(args.dataset.read_bytes()).hexdigest(), "case_ids": [c["id"] for c in cases],
+                "dataset_version": "documents-v1/annotations-v2", "dataset_sha256": hashlib.sha256(args.dataset.read_bytes()).hexdigest(), "case_ids": [c["id"] for c in cases],
                 "python_version": platform.python_version(),
                 "planned_max_calls": planned_calls,
                 "settings": {"embedding_provider": provider, "chat_provider": provider,

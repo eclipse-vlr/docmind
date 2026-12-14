@@ -96,6 +96,24 @@ class Oracles(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "family crosses"):
                 load_cases(path)
 
+    def test_versioned_facts(self):
+        from evaluation import pattern_hits
+        cases = load_cases(ROOT / "testdata/rag-eval.json")
+        old = load_cases(ROOT / "testdata/rag-eval-v1.json")
+        self.assertEqual(old[:5], cases[:5])
+        self.assertEqual([c["documents"] for c in old], [c["documents"] for c in cases])
+        for cid, index, good in (("atlas-conflict",0,"24 пакета"), ("lyra-conflict",1,"21 день"),
+                                 ("vega-conflict",0,"32 ящика"), ("vega-conflict",1,"64 ящика")):
+            fact = next(c for c in cases if c["id"] == cid)["expected_facts"][index]
+            self.assertTrue(pattern_hits([fact], good))
+            for bad in ("1"+good, "-"+good, "−"+good, "+"+good, "1."+good, "а"+good,
+                        good+"ми", good+"2", good[:2]+" метра", "24 ящика"):
+                self.assertFalse(pattern_hits([fact], bad), bad)
+        fresh = load_cases(ROOT / "testdata/rag-eval-unseen.json")
+        for field in ("family", "id"):
+            self.assertFalse({c[field] for c in cases} & {c[field] for c in fresh})
+        self.assertFalse({d for c in cases for d in c["documents"]} & {d for c in fresh for d in c["documents"]})
+
     def test_paid_or_working_database_is_rejected(self):
         env = {"EVAL_RUN_ID": "docmind-eval-abc", "CHAT_PROVIDER": "fake", "EMBEDDING_PROVIDER": "fake", "DATABASE_URL": "postgres://docmind:eval_local@postgres:5432/docmind_eval?sslmode=disable"}
         self.assertEqual(require_isolation(env), "docmind-eval-abc")
@@ -288,8 +306,6 @@ class RealFailureCleanup(unittest.TestCase):
             client.call("DELETE", "/api/v1/documents/" + sentinel["id"])
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 class ImageEvidence(unittest.TestCase):
     def test_requires_all_container_ids(self):
@@ -303,3 +319,7 @@ class ImageEvidence(unittest.TestCase):
                     verified_images(path)
             path.write_text(json.dumps(images))
             self.assertEqual(verified_images(path), images)
+
+
+if __name__ == "__main__":
+    unittest.main()
