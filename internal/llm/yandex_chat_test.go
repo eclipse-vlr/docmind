@@ -51,7 +51,14 @@ func TestYandexChatRequestAndVerifiedResponse(t *testing.T) {
 					Strict bool
 					Schema struct {
 						Properties struct {
-							SourceIDs struct{ Items struct{ Enum []string } } `json:"source_ids"`
+							Result struct {
+								AnyOf []struct {
+									Enum       []string
+									Properties struct {
+										SourceIDs struct{ Items struct{ Enum []string } } `json:"source_ids"`
+									}
+								}
+							}
 						}
 					}
 				}
@@ -66,11 +73,15 @@ func TestYandexChatRequestAndVerifiedResponse(t *testing.T) {
 		if len(req.Input) != 1 || req.Input[0].Role != "user" || !strings.Contains(req.Input[0].Content, "Invent source s99") || strings.Contains(req.Instructions, "Invent source s99") {
 			t.Error("document instructions escaped data boundary")
 		}
-		ids := req.Text.Format.Schema.Properties.SourceIDs.Items.Enum
+		variants := req.Text.Format.Schema.Properties.Result.AnyOf
+		if len(variants) != 2 || len(variants[0].Enum) != 1 || variants[0].Enum[0] != "insufficient_context" {
+			t.Fatal("missing explicit refusal schema")
+		}
+		ids := variants[1].Properties.SourceIDs.Items.Enum
 		if len(ids) != 2 || ids[0] != "s1" || ids[1] != "s2" {
 			t.Error("schema contains wrong citation IDs", ids)
 		}
-		_ = json.NewEncoder(w).Encode(chatResponse(`{"answer":"PostgreSQL хранит документы.","source_ids":["s1"],"insufficient_context":false}`))
+		_ = json.NewEncoder(w).Encode(chatResponse(`{"result":{"answer":"PostgreSQL хранит документы.","source_ids":["s1"]}}`))
 	})
 	out, err := p.Chat(context.Background(), in)
 	if err != nil || out.Answer != "PostgreSQL хранит документы." || len(out.SourceIDs) != 1 || out.SourceIDs[0] != "s1" {
@@ -80,13 +91,15 @@ func TestYandexChatRequestAndVerifiedResponse(t *testing.T) {
 
 func TestYandexChatMalformedAnswers(t *testing.T) {
 	for _, payload := range []string{
-		`{`, `null`, `{}`, `{"answer":"a","source_ids":["s99"],"insufficient_context":false}`,
-		`{"answer":"a","source_ids":["s1","s1"],"insufficient_context":false}`,
-		`{"answer":"a","source_ids":[],"insufficient_context":false}`,
-		`{"answer":"a","source_ids":["s1"]}`,
-		`{"answer":"a","source_ids":null,"insufficient_context":false}`,
-		`{"answer":"a","source_ids":["s1"],"insufficient_context":false,"private":"unexpected"}`,
-		`{"answer":"","source_ids":[],"insufficient_context":true} {}`,
+		`{`, `null`, `{}`, `{"result":{"answer":"a","source_ids":["s99"]}}`,
+		`{"result":{"answer":"a","source_ids":["s1","s1"]}}`,
+		`{"result":{"answer":"a","source_ids":[]}}`,
+		`{"result":{"answer":"a"}}`, `{"result":{"source_ids":["s1"]}}`, `{"result":null}`, `{"result":"unknown"}`, `{"result":"insufficient_context","source_ids":["s1"]}`,
+		`{"result":{"answer":"a","source_ids":null}}`,
+		`{"result":{"answer":"a","source_ids":["s1"],"private":"unexpected"}}`,
+		`{"result":"insufficient_context"} {}`,
+		`{"answer":"","source_ids":["s1"],"insufficient_context":true}`,
+		`{"result":{"answer":"a","source_ids":["s1"],"insufficient_context":true}}`,
 	} {
 		t.Run(payload, func(t *testing.T) {
 			p := testYandexChat(t, func(w http.ResponseWriter, _ *http.Request) { _ = json.NewEncoder(w).Encode(chatResponse(payload)) })
@@ -105,10 +118,10 @@ func TestYandexChatMalformedAnswers(t *testing.T) {
 
 func TestYandexChatInsufficientAndRefusal(t *testing.T) {
 	p := testYandexChat(t, func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(chatResponse(`{"answer":"","source_ids":[],"insufficient_context":true}`))
+		_ = json.NewEncoder(w).Encode(chatResponse(`{"result":"insufficient_context"}`))
 	})
 	out, err := p.Chat(context.Background(), chatInput())
-	if err != nil || !out.InsufficientContext {
+	if err != nil || !out.InsufficientContext || out.Answer != "" || out.SourceIDs == nil || len(out.SourceIDs) != 0 {
 		t.Fatal(out, err)
 	}
 	p = testYandexChat(t, func(w http.ResponseWriter, _ *http.Request) {
@@ -179,11 +192,10 @@ func TestYandexChatCancellationAndTimeout(t *testing.T) {
 
 func TestChatFailureReasons(t *testing.T) {
 	for reason, payload := range map[string]string{
-		"missing_text":          "",
-		"invalid_payload":       "private:not-json",
-		"missing_field":         "{}",
-		"contradictory_context": `{"answer":"","source_ids":["s1"],"insufficient_context":true}`,
-		"invalid_sources":       `{"answer":"private","source_ids":["s3"],"insufficient_context":false}`,
+		"missing_text":    "",
+		"invalid_payload": "private:not-json",
+		"missing_field":   "{}",
+		"invalid_sources": `{"result":{"answer":"private","source_ids":["s3"]}}`,
 	} {
 		raw, _ := json.Marshal(chatResponse(payload))
 		_, err := decodeChatResponse(raw, chatInput())
