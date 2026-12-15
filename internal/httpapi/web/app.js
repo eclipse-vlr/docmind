@@ -64,9 +64,21 @@ async function request(url, options = {}) {
   return response.status === 204 ? null : response.json();
 }
 function updateSelection() {
-  $("selection-count").textContent = state.selected.size
+  const count = state.selected.size
     ? `Выбрано: ${state.selected.size} / 20`
     : "Документы не выбраны";
+  if ($("selection-count").textContent !== count)
+    $("selection-count").textContent = count;
+  $("selection-actions").hidden = !state.selected.size;
+  $("selection-details").hidden = !state.selected.size;
+  const selected = state.documents
+    .filter((doc) => state.selected.has(doc.id))
+    .map((doc) => {
+      const item = document.createElement("li");
+      item.textContent = doc.original_name;
+      return item;
+    });
+  $("selected-documents").replaceChildren(...selected);
   $("ask").disabled =
     state.asking || !state.selected.size || !$("question").value.trim();
 }
@@ -242,6 +254,7 @@ $("more").addEventListener("click", () => {
   loadDocuments();
 });
 $("question").addEventListener("input", updateSelection);
+$("go-to-question").addEventListener("click", () => $("question").focus());
 $("question").addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
     e.preventDefault();

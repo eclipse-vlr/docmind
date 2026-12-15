@@ -297,6 +297,32 @@ test("inserting a new document keeps focus on the existing row", async () => {
   assert.ok(selected.checked);
 });
 
+test("selection shortcut moves focus only on activation and tracks ready files", async () => {
+  let documents = [documentRecord("chosen"), documentRecord("other")];
+  const ui = browser((url) => page(url, documents));
+  await until(() => ui.rows().length === 2);
+  assert.ok(ui.element("selection-actions").hidden);
+  const selected = ui.rows()[0].querySelector("input");
+  selected.focus();
+  selected.checked = true;
+  selected.emit("change");
+  assert.equal(ui.document.activeElement, selected);
+  assert.equal(ui.element("selection-actions").hidden, false);
+  assert.equal(ui.element("selection-details").hidden, false);
+  assert.equal(
+    ui.element("selected-documents").children[0].textContent,
+    "chosen.txt",
+  );
+  ui.element("go-to-question").emit("click");
+  assert.equal(ui.document.activeElement, ui.element("question"));
+  assert.ok(selected.checked);
+  documents = [documentRecord("chosen", "processing"), documentRecord("other")];
+  await ui.refresh();
+  assert.ok(ui.element("selection-actions").hidden);
+  assert.ok(ui.element("selection-details").hidden);
+  assert.equal(ui.element("selected-documents").children.length, 0);
+});
+
 test("a queued refresh still runs when the previous GET fails", async () => {
   const first = deferred();
   let gets = 0;
