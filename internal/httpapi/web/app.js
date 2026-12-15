@@ -44,7 +44,7 @@ async function request(url, options = {}) {
   try {
     response = await fetch(url, {
       ...options,
-      signal: AbortSignal.timeout(35000),
+      signal: AbortSignal.timeout(url === "/api/v1/questions" ? 140000 : 35000),
     });
   } catch {
     throw new Error(

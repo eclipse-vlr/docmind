@@ -16,3 +16,4 @@ docs/
 .playwright-cli/
 artifacts/
 __pycache__/
+output/
