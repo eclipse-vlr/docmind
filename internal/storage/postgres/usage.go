@@ -15,7 +15,7 @@ func (s *Store) ObserveUsage(ctx context.Context, id int64, model, requestID str
 	if len(model) > 256 || len(requestID) > 200 || status < 0 || status > 599 {
 		return usage.ErrUnavailable
 	}
-	_, err := s.pool.Exec(ctx, `UPDATE ai_usage_calls SET model=$2,request_id=$3,duration_ms=$4,http_status=$5,prompt_version=CASE WHEN kind='chat' THEN 'rag-v1' ELSE 'chunk-v1' END WHERE id=$1`, id, model, requestID, max(duration.Milliseconds(), 0), status)
+	_, err := s.pool.Exec(ctx, `UPDATE ai_usage_calls SET model=$2,request_id=$3,duration_ms=$4,http_status=$5,prompt_version=CASE WHEN kind='chat' THEN 'rag-v2' ELSE 'chunk-v1' END WHERE id=$1`, id, model, requestID, max(duration.Milliseconds(), 0), status)
 	return err
 }
 
