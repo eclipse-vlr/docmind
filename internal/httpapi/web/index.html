@@ -61,15 +61,23 @@
     </header>
     <main class="workspace">
       <aside class="library" aria-labelledby="library-title">
-        <div class="section-label">БИБЛИОТЕКА</div>
         <div class="library-heading">
           <h1 id="library-title">Документы</h1>
           <span id="doc-count" class="count">0</span>
+          <button
+            id="refresh"
+            class="text-button refresh-documents"
+            type="button"
+            aria-label="Обновить документы"
+            title="Обновить документы"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+              <path d="M20 7v5h-5M4 17v-5h5" />
+              <path d="M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3A7 7 0 0 0 17.9 17" />
+            </svg>
+          </button>
         </div>
-        <p class="muted">
-          Соберите материалы для ответа. <br />Выберите до 20 готовых
-          документов.
-        </p>
+        <p class="muted library-help">Выберите до 20 готовых документов.</p>
         <label class="upload" id="dropzone"
           ><span class="upload-plus" aria-hidden="true">+</span
           ><strong>Добавить документ</strong
@@ -81,39 +89,39 @@
             aria-label="Загрузить документ"
         /></label>
         <p id="upload-status" class="feedback" role="status"></p>
-        <div class="list-heading">
-          <span>ВАША БИБЛИОТЕКА</span
-          ><button id="refresh" class="text-button" type="button">
-            Обновить
-          </button>
-        </div>
         <div id="documents" aria-live="polite"></div>
         <button id="more" class="secondary" type="button" hidden>
           Показать ещё
         </button>
+        <div id="selection-actions" class="selection-actions" hidden>
+          <button id="go-to-question" class="secondary" type="button">
+            К вопросу <span aria-hidden="true">↓</span>
+          </button>
+        </div>
         <p class="library-note">
-          Документы хранятся локально.<br />Для ответа используются только
-          выбранные материалы.
+          Файлы хранятся локально на сервере.
         </p>
       </aside>
       <section class="desk" aria-labelledby="desk-title">
         <div class="desk-intro">
-          <div class="section-label">РАБОЧЕЕ ПРОСТРАНСТВО</div>
           <span class="eyebrow">Ответы с проверяемыми источниками</span>
           <h2 id="desk-title">
             Спросите у своих<br class="wide-only" />
             документов
           </h2>
           <p>
-            Выберите материалы и задайте вопрос. Ответ появится вместе с
-            фрагментами документов, на которые опиралась модель.
+            Задайте вопрос по выбранным файлам. Проверьте ответ по цитатам.
           </p>
         </div>
         <div class="question-card">
           <div class="question-meta">
             <label for="question">Что хотите узнать?</label
-            ><span id="selection-count">Документы не выбраны</span>
+            ><span id="selection-count" role="status">Документы не выбраны</span>
           </div>
+          <details id="selection-details" class="selection-details" hidden>
+            <summary>Выбранные документы</summary>
+            <ul id="selected-documents"></ul>
+          </details>
           <form id="question-form">
             <textarea
               id="question"
@@ -161,10 +169,7 @@
           <div>
             <strong>Здесь появятся ответ и источники</strong>
             <p>
-              Загрузите документ слева. Когда он будет готов,<br
-                class="wide-only"
-              />
-              выберите его и задайте первый вопрос.
+              Добавьте документ. После обработки выберите его и задайте вопрос.
             </p>
           </div>
         </div>

@@ -153,7 +153,7 @@ textarea:focus-visible,
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 24px 0 8px;
+  margin: 0 0 8px;
 }
 h1 {
   font-size: 25px;
@@ -213,21 +213,23 @@ h1 {
   font-weight: 300;
   color: var(--green);
 }
-.list-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin: 29px 0 13px;
-  font-size: 12px;
-  letter-spacing: 1px;
-  color: var(--muted);
-}
 .text-button {
   padding: 8px;
   border: 0;
   background: none;
   color: var(--green);
   font-size: 14px;
+}
+.refresh-documents {
+  display: grid;
+  place-items: center;
+  margin-left: auto;
+  min-width: 40px;
+  min-height: 40px;
+}
+.refresh-documents svg {
+  width: 18px;
+  height: 18px;
 }
 .document {
   display: flex;
@@ -298,6 +300,42 @@ h1 {
   padding: 10px 15px;
   color: var(--green);
   margin-top: 12px;
+}
+.selection-actions {
+  position: sticky;
+  bottom: 12px;
+  padding: 8px 0;
+  background: var(--sidebar);
+}
+.selection-actions .secondary {
+  width: 100%;
+  margin: 0;
+  background: var(--surface);
+  border-color: var(--card-border);
+  min-height: 44px;
+}
+.selection-actions .secondary:hover {
+  background: var(--hover);
+}
+.selection-details {
+  margin: 12px 22px 0;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.selection-details summary {
+  cursor: pointer;
+  padding: 4px 0;
+}
+.selection-details summary:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+.selection-details ul {
+  margin: 8px 0;
+  padding-left: 20px;
+  max-height: 160px;
+  overflow-y: auto;
 }
 .desk {
   padding: 36px clamp(25px, 5vw, 88px) 22px;
@@ -560,29 +598,62 @@ footer {
     padding: 25px 22px;
   }
   .library-heading {
-    margin-top: 15px;
+    margin-top: 0;
+  }
+  .empty-documents {
+    display: none;
+  }
+  .library:has(.empty-documents) .library-note {
+    border: 0;
+    margin: 12px 0 0;
+    padding: 0;
   }
   .library > .muted br {
     display: none;
   }
   .upload {
-    padding: 16px;
-    margin-top: 18px;
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    gap: 2px 12px;
+    padding: 14px;
+    margin-top: 14px;
+    text-align: left;
+  }
+  .upload .upload-plus {
+    grid-row: span 2;
+    width: 32px;
+    height: 32px;
   }
   .library-note {
     margin: 16px 0 0;
   }
-  .list-heading {
-    margin-top: 16px;
-  }
   .desk {
-    padding: 28px 22px;
+    padding: 24px 22px;
   }
   .desk-intro > .section-label {
     margin-bottom: 27px;
   }
   h2 {
-    font-size: 34px;
+    font-size: 30px;
+    margin: 12px 0;
+  }
+  .desk-intro > p {
+    margin: 0 0 20px;
+    font-size: 14px;
+  }
+  .library-help {
+    margin: 0;
+  }
+  .feedback:empty {
+    min-height: 0;
+    margin: 0;
+  }
+  .library-note {
+    padding-top: 12px;
+  }
+  .selection-details {
+    margin-left: 16px;
+    margin-right: 16px;
   }
   .question-meta {
     padding: 18px 16px 0;
