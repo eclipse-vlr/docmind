@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"time"
 
 	"docmind/internal/llm"
@@ -16,11 +17,15 @@ func Chat(getenv func(string) string) (llm.ChatProvider, error) {
 		return nil, errors.New("CHAT_PROVIDER must be fake, local or yandex")
 	}
 	timeout := 10 * time.Second
+	limit := time.Minute
+	if provider == "local" {
+		limit = 2 * time.Minute
+	}
 	if value := getenv("CHAT_HTTP_TIMEOUT"); value != "" {
 		var err error
 		timeout, err = time.ParseDuration(value)
-		if err != nil || timeout <= 0 || timeout > time.Minute {
-			return nil, errors.New("CHAT_HTTP_TIMEOUT must be a positive duration up to 1m")
+		if err != nil || timeout <= 0 || timeout > limit {
+			return nil, fmt.Errorf("CHAT_HTTP_TIMEOUT must be a positive duration up to %s", limit)
 		}
 	}
 	if provider == "local" {
