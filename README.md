@@ -35,6 +35,17 @@ docker compose --env-file .env -f deploy/docker-compose.yml up -d --build
 В Linux/macOS вместо `Copy-Item` используйте `cp`. При обновлении сохраняйте
 существующий `.env`.
 
+Для обновления существующей установки:
+
+1. До обновления кода и образов остановите API и worker:
+   `docker compose --env-file .env -f deploy/docker-compose.yml stop api worker`.
+2. Пока они остановлены, сделайте резервную копию PostgreSQL через
+   [`pg_dump`](https://www.postgresql.org/docs/17/app-pgdump.html) и файлов из тома
+   `document_files`. Храните копии отдельно от томов проекта.
+3. После успешного копирования обновите код и запустите
+   `docker compose --env-file .env -f deploy/docker-compose.yml up -d --build`.
+   Compose автоматически применит миграции перед запуском API и worker.
+
 Откройте [localhost:8080](http://localhost:8080), загрузите
 [расписание](examples/demo/schedule.md) и [памятку](examples/demo/visitor-guide.md).
 Дождитесь статуса «Готов», выберите оба файла и задайте вопрос из примера.
