@@ -135,6 +135,10 @@ func (p *OllamaEmbeddings) Embed(ctx context.Context, texts []string) ([][]float
 	return out.Embeddings, nil
 }
 
+// Small local models may otherwise invent conditions to reconcile conflicting facts.
+const localInstructions = answerInstructions + `
+A comparison question requires BOTH sources. Report what EACH document says, even when neither has priority. Do not reconcile different values. Example for conflicting measurements: {"result":{"answer":"Противоречие: договор — 15 м², акт — 19 м².","source_ids":["s1","s2"]}}. Only use facts from the given fragments.`
+
 func (p *OllamaChat) Chat(ctx context.Context, in ChatRequest) (ChatResult, error) {
 	if err := validateChatInput(in); err != nil {
 		return ChatResult{}, err
@@ -152,7 +156,7 @@ func (p *OllamaChat) Chat(ctx context.Context, in ChatRequest) (ChatResult, erro
 	err = p.post(ctx, "/api/chat", map[string]any{
 		"stream": false, "think": false, "format": answerSchema(in),
 		"options":  map[string]int{"temperature": 0, "num_ctx": 8192, "num_predict": 512},
-		"messages": []map[string]string{{"role": "system", "content": answerInstructions}, {"role": "user", "content": string(data)}},
+		"messages": []map[string]string{{"role": "system", "content": localInstructions}, {"role": "user", "content": string(data)}},
 	}, &out)
 	if err != nil {
 		return ChatResult{}, err

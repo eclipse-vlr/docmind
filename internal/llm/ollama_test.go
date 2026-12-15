@@ -28,7 +28,7 @@ func TestLocalChatContract(t *testing.T) {
 				Format        map[string]any
 				Messages      []struct{ Role, Content string }
 			}
-			if r.URL.Path != "/api/chat" || r.Header.Get("Authorization") != "" || json.NewDecoder(r.Body).Decode(&body) != nil || body.Model != "qwen3:1.7b" || body.Stream == nil || *body.Stream || body.Think == nil || *body.Think || body.Format["type"] != "object" || len(body.Messages) != 2 || body.Messages[0].Role != "system" || body.Messages[1].Role != "user" {
+			if r.URL.Path != "/api/chat" || r.Header.Get("Authorization") != "" || json.NewDecoder(r.Body).Decode(&body) != nil || body.Model != "qwen3:1.7b" || body.Stream == nil || *body.Stream || body.Think == nil || *body.Think || body.Format["type"] != "object" || len(body.Messages) != 2 || body.Messages[0].Role != "system" || body.Messages[0].Content != localInstructions || body.Messages[1].Role != "user" {
 				t.Error("wrong local request")
 			}
 			json.NewEncoder(w).Encode(map[string]any{"done": true, "done_reason": "stop", "message": map[string]string{"role": "assistant", "content": tc.content}})
