@@ -13,8 +13,8 @@ func Embeddings(getenv func(string) string, purpose llm.EmbeddingPurpose) (llm.E
 	if provider == "" || provider == "fake" {
 		return llm.Fake{}, nil
 	}
-	if provider != "yandex" {
-		return nil, errors.New("EMBEDDING_PROVIDER must be fake or yandex")
+	if provider != "yandex" && provider != "local" {
+		return nil, errors.New("EMBEDDING_PROVIDER must be fake, local or yandex")
 	}
 	timeout := 10 * time.Second
 	if value := getenv("EMBEDDING_HTTP_TIMEOUT"); value != "" {
@@ -23,6 +23,9 @@ func Embeddings(getenv func(string) string, purpose llm.EmbeddingPurpose) (llm.E
 		if err != nil || timeout <= 0 || timeout > time.Minute {
 			return nil, errors.New("EMBEDDING_HTTP_TIMEOUT must be a positive duration up to 1m")
 		}
+	}
+	if provider == "local" {
+		return llm.NewOllamaEmbeddings(getenv("OLLAMA_URL"), getenv("OLLAMA_EMBEDDING_MODEL"), getenv("EMBEDDING_SPACE_EPOCH"), timeout)
 	}
 	p, err := llm.NewYandexEmbeddings(getenv("YANDEX_API_KEY"), getenv("YANDEX_FOLDER_ID"), purpose, timeout)
 	if err != nil {

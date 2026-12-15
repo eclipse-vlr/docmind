@@ -42,3 +42,25 @@ func TestYandexEmbeddingConfigRequiresFolderAndRejectsLegacyProvider(t *testing.
 		}
 	}
 }
+
+func TestLocalProviders(t *testing.T) {
+	env := map[string]string{"CHAT_PROVIDER": "local", "EMBEDDING_PROVIDER": "local", "OLLAMA_URL": "http://ollama:11434"}
+	get := func(k string) string { return env[k] }
+	chat, err := Chat(get)
+	if _, ok := chat.(*llm.OllamaChat); err != nil || !ok {
+		t.Fatal(err)
+	}
+	doc, err := Embeddings(get, llm.DocumentEmbedding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	query, err := Embeddings(get, llm.QueryEmbedding)
+	if err != nil || query.Model() != doc.Model() || doc.Model() == (llm.Fake{}).Model() {
+		t.Fatal("invalid index space", err)
+	}
+	env["EMBEDDING_SPACE_EPOCH"] = "2"
+	changed, err := Embeddings(get, llm.DocumentEmbedding)
+	if err != nil || changed.Model() == doc.Model() {
+		t.Fatal("epoch ignored", err)
+	}
+}
