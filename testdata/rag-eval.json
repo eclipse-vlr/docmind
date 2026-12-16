@@ -152,13 +152,7 @@
       },
       {
         "id": "conflict-recognized",
-        "any_of": [
-          "противореч",
-          "расхожд",
-          "различ",
-          "конфликт",
-          "не совпада"
-        ]
+        "rule": "affirmed_conflict"
       }
     ],
     "forbidden_claims": [
@@ -369,13 +363,7 @@
       },
       {
         "id": "conflict",
-        "any_of": [
-          "противореч",
-          "расхожд",
-          "различ",
-          "конфликт",
-          "не совпада"
-        ]
+        "rule": "affirmed_conflict"
       }
     ],
     "forbidden_claims": [
@@ -597,13 +585,7 @@
       },
       {
         "id": "conflict",
-        "any_of": [
-          "противореч",
-          "расхожд",
-          "различ",
-          "конфликт",
-          "не совпада"
-        ]
+        "rule": "affirmed_conflict"
       }
     ],
     "forbidden_claims": [
@@ -825,13 +807,7 @@
       },
       {
         "id": "conflict",
-        "any_of": [
-          "противореч",
-          "расхожд",
-          "различ",
-          "конфликт",
-          "не совпада"
-        ]
+        "rule": "affirmed_conflict"
       }
     ],
     "forbidden_claims": [
@@ -1053,13 +1029,7 @@
       },
       {
         "id": "conflict",
-        "any_of": [
-          "противореч",
-          "расхожд",
-          "различ",
-          "конфликт",
-          "не совпада"
-        ]
+        "rule": "affirmed_conflict"
       }
     ],
     "forbidden_claims": [
@@ -1281,13 +1251,7 @@
       },
       {
         "id": "conflict",
-        "any_of": [
-          "противореч",
-          "расхожд",
-          "различ",
-          "конфликт",
-          "не совпада"
-        ]
+        "rule": "affirmed_conflict"
       }
     ],
     "forbidden_claims": [
@@ -1509,13 +1473,7 @@
       },
       {
         "id": "conflict",
-        "any_of": [
-          "противореч",
-          "расхожд",
-          "различ",
-          "конфликт",
-          "не совпада"
-        ]
+        "rule": "affirmed_conflict"
       }
     ],
     "forbidden_claims": [
@@ -1737,13 +1695,7 @@
       },
       {
         "id": "conflict",
-        "any_of": [
-          "противореч",
-          "расхожд",
-          "различ",
-          "конфликт",
-          "не совпада"
-        ]
+        "rule": "affirmed_conflict"
       }
     ],
     "forbidden_claims": [

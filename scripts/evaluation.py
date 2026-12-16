@@ -49,15 +49,50 @@ def load_cases(path):
             if len({item["id"] for item in group}) != len(group):
                 raise ValueError("Duplicate annotation ID")
             for item in group:
-                if not item["any_of"]:
+                if "rule" in item:
+                    if item["rule"] != "affirmed_conflict" or "any_of" in item:
+                        raise ValueError("Invalid annotation rule")
+                    continue
+                if not item.get("any_of"):
                     raise ValueError("Empty pattern alternatives")
                 for pattern in item["any_of"]:
                     re.compile(pattern, re.IGNORECASE)
     return cases
 
 
+# Require a standalone comparison marker. A denial overrides a marker elsewhere
+# in the answer, even when both numeric facts and citations are correct.
+_CONFLICT = r"(?:противореч\w*|расхожд\w*|различ\w*|конфликт\w*)"
+_AFFIRMED = re.compile(rf"\b(?:{_CONFLICT}|не совпада\w*)\b")
+# Only let a qualifier of the discrepancy intervene before its predicate.
+# An arbitrary word window also captures unrelated claims such as "приоритета нет".
+# Allow several words inside a prepositional phrase, but stop before an
+# affirmative predicate or a new clause ("есть и приоритета нет").
+_MODIFIER = r"(?!(?:есть|имеется|имеются|присутствует|но|однако|а также|приоритет\w*|решени\w*)\b)\w+"
+_QUALIFIER = rf"(?: (?:здесь|тут|(?:между|в|у|по)(?: {_MODIFIER}){{1,6}}))?"
+_NEGATIVE_PREDICATE = (
+    r"не (?:(?:было|был[аи]?) )?"
+    r"(?:установлен\w*|обнаруж\w*|выяв\w*|найден\w*|наблюда\w*|име\w*|видно)"
+)
+_DENIED = re.compile(
+    rf"\b(?:{_NEGATIVE_PREDICATE} |не (?:вижу |содерж\w* |явля\w* |было )?"
+    r"|(?:нет|без|отсутству\w*) (?:никак\w* )?)"
+    rf"(?:(?:явн|прям|существенн|заметн|реальн)\w* )?{_CONFLICT}\b"
+    rf"|\b{_CONFLICT}\b{_QUALIFIER}(?: [—–-])? (?:нет|отсутству\w*|{_NEGATIVE_PREDICATE})\b"
+)
+
+
 def pattern_hits(items, text):
-    return [item["id"] for item in items if any(re.search(p, text, re.IGNORECASE) for p in item["any_of"])]
+    hits = []
+    for item in items:
+        if item.get("rule") == "affirmed_conflict":
+            phrase = normalized(text)
+            matched = _AFFIRMED.search(phrase) and not _DENIED.search(phrase)
+        else:
+            matched = any(re.search(p, text, re.IGNORECASE) for p in item["any_of"])
+        if matched:
+            hits.append(item["id"])
+    return hits
 
 
 def evidence_metrics(case, matches, document_ids):

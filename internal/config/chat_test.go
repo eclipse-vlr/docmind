@@ -22,6 +22,8 @@ func TestChatConfig(t *testing.T) {
 		valid bool
 	}{
 		{"fake", map[string]string{"CHAT_PROVIDER": "fake"}, true},
+		{"local cold start", map[string]string{"CHAT_PROVIDER": "local", "CHAT_HTTP_TIMEOUT": "2m"}, true},
+		{"local timeout too large", map[string]string{"CHAT_PROVIDER": "local", "CHAT_HTTP_TIMEOUT": "121s"}, false},
 		{"unknown provider", map[string]string{"CHAT_PROVIDER": "unknown"}, false},
 		{"removed provider", map[string]string{"CHAT_PROVIDER": "openai"}, false},
 		{"missing folder", map[string]string{"CHAT_PROVIDER": "yandex", "YANDEX_API_KEY": "test-secret"}, false},
