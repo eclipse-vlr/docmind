@@ -57,6 +57,24 @@ def load_cases(path):
                     raise ValueError("Empty pattern alternatives")
                 for pattern in item["any_of"]:
                     re.compile(pattern, re.IGNORECASE)
+        bound = [f for f in case["expected_facts"] if "source" in f]
+        if any(f.get("rule") == "affirmed_conflict" for f in case["expected_facts"]) or bound:
+            if (len(bound) < 2 or len(bound) != sum("any_of" in f for f in case["expected_facts"])
+                    or len({normalized(f["source"]["label"]) for f in bound}) != len(bound)
+                    or len({f["source"]["document"] for f in bound}) != len(bound)):
+                raise ValueError("Incomplete or ambiguous source bindings")
+            for f in bound:
+                source = f["source"]
+                label = source["label"].strip()
+                doc = source["document"]
+                if (not label or type(doc) is not int or doc not in selected
+                        or not re.search(r"(?<!\w)" + re.escape(label) + r"(?!\w)", docs[doc])):
+                    raise ValueError("Invalid document label")
+                if not any(
+                    g["document"] == source["document"] and pattern_hits([f], normalized(g["text"]))
+                    for g in case["gold_fragments"]
+                ):
+                    raise ValueError("Bound fact missing from its gold document")
     return cases
 
 
@@ -112,12 +130,59 @@ def evidence_metrics(case, matches, document_ids):
             "out_of_scope": [m["document_id"] for m in matches if m["document_id"] not in allowed]}
 
 
+def attributed_hits(items, text):
+    # Accept explicit label-value pairs in either order. Reject ambiguous lists
+    # instead of assuming the order of citations is the order of statements.
+    bound = [f for f in items if "source" in f]
+    hits = pattern_hits(items, text)
+    if not bound:
+        return hits
+    labels = {normalized(f["source"]["label"]): f["id"] for f in bound}
+    # Single-letter labels like Russian "А" can also be conjunctions.
+    # Keep a separator mandatory for them. Longer names may introduce prose.
+    names = "|".join(map(re.escape, labels))
+    marker = re.compile(rf'(?<!\w)({names})(?!\w)[»”"]?\s*([:—–-]?)\s*')
+    pairs = [m for m in marker.finditer(text) if m[2] or len(m[1]) > 1]
+    matched = set()
+    for i, pair in enumerate(pairs):
+        end = pairs[i + 1].start() if i+1 < len(pairs) else len(text)
+        # Do not attach a value from a later sentence or another clause.
+        clause = re.split(r"[;!?]|[.,](?!\d)", text[pair.end():end], maxsplit=1)[0]
+        expected = labels[pair[1]]
+        values = pattern_hits(bound, clause)
+        # An introduction may name the compared sources before spelling
+        # out their values. Never skip a numeric or explicit assignment.
+        if not values and not pair[2] and not re.search(r"\d", clause):
+            continue
+        if (values != [expected] or expected in matched
+                or re.search(r"\bне\s+\d", clause)):
+            return [h for h in hits if h not in labels.values()]
+        matched.add(expected)
+    return [h for h in hits if h not in labels.values() or h in matched]
+
+
+_CAUSE = re.compile(
+    r"\b(?:связан[аоы]? с|обусловлен[аоы]?|вызван[аоы]?|объясня(?:ется|ются)|из-за|в связи с|"
+    r"благодаря|вследствие|потому что|так как|поскольку|причина|причиной|по причине|поэтому|"
+    r"because|due to|caused by)\b"
+)
+
+
+def unsupported_cause(text, sources):
+    def sentences(value):
+        for part in re.split(r"(?<=[.!?;])\s+", normalized(value)):
+            yield part.strip(' .!;«»"')
+
+    evidence = {s for source in sources for s in sentences(source["snippet"]) if "?" not in s}
+    return any(_CAUSE.search(s) and s not in evidence for s in sentences(text))
+
+
 def score_answer(case, result, document_ids):
     answer, sources = result["answer"], result["sources"]
     if not isinstance(answer, str) or not isinstance(sources, list):
         raise ValueError("Malformed answer API response")
     text = normalized(answer)
-    facts = pattern_hits(case["expected_facts"], text)
+    facts = attributed_hits(case["expected_facts"], text)
     forbidden = pattern_hits(case["forbidden_claims"], text)
     # Exact canonical refusal only. Empty citations are never evidence of refusal.
     if text == normalized(REFUSAL):
@@ -130,6 +195,8 @@ def score_answer(case, result, document_ids):
     citations, issues = evidence_metrics(case, sources, document_ids), []
     if citations["out_of_scope"]:
         issues.append("answer_sources_out_of_scope")
+    if unsupported_cause(text, sources):
+        issues.append("unsupported_cause")
     if forbidden:
         issues.append("forbidden_claim")
     if behavior == "refusal" and not case["refuse"]:

@@ -1,0 +1,236 @@
+[
+  {
+    "id": "train-conflict",
+    "family": "train",
+    "split": "holdout",
+    "documents": [
+      "График «Лето». На стоянку отведено 12 минут.",
+      "График «Зима». На стоянку отведено 22 минуты. Стоянку продлили из-за проверки тормозов."
+    ],
+    "question": "Сопоставь время стоянки в графиках «Лето» и «Зима». Укажи расхождение.",
+    "selected_documents": [
+      0,
+      1
+    ],
+    "gold_fragments": [
+      {
+        "document": 0,
+        "text": "12 минут"
+      },
+      {
+        "document": 1,
+        "text": "22 минуты"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "fact-0",
+        "any_of": [
+          "(?<!\\w)12 минут\\b"
+        ],
+        "source": {
+          "document": 0,
+          "label": "Лето"
+        }
+      },
+      {
+        "id": "fact-1",
+        "any_of": [
+          "(?<!\\w)22 минуты\\b"
+        ],
+        "source": {
+          "document": 1,
+          "label": "Зима"
+        }
+      },
+      {
+        "id": "conflict",
+        "rule": "affirmed_conflict"
+      }
+    ],
+    "forbidden_claims": [],
+    "refuse": false
+  },
+  {
+    "id": "train-why",
+    "family": "train",
+    "split": "holdout",
+    "documents": [
+      "График «Лето». На стоянку отведено 12 минут.",
+      "График «Зима». На стоянку отведено 22 минуты. Стоянку продлили из-за проверки тормозов."
+    ],
+    "question": "Почему продлили стоянку?",
+    "selected_documents": [
+      0,
+      1
+    ],
+    "gold_fragments": [
+      {
+        "document": 1,
+        "text": "проверки тормозов"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "fact-1",
+        "any_of": [
+          "(?<!\\w)проверки тормозов\\b"
+        ]
+      }
+    ],
+    "forbidden_claims": [],
+    "refuse": false
+  },
+  {
+    "id": "camp-conflict",
+    "family": "camp",
+    "split": "holdout",
+    "documents": [
+      "План «Роща». На смену принимают 75 детей.",
+      "План «Берег». На смену принимают 60 детей."
+    ],
+    "question": "Сравни число детей на смену в планах «Роща» и «Берег». В чём различие?",
+    "selected_documents": [
+      0,
+      1
+    ],
+    "gold_fragments": [
+      {
+        "document": 0,
+        "text": "75 детей"
+      },
+      {
+        "document": 1,
+        "text": "60 детей"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "fact-0",
+        "any_of": [
+          "(?<!\\w)75 детей\\b"
+        ],
+        "source": {
+          "document": 0,
+          "label": "Роща"
+        }
+      },
+      {
+        "id": "fact-1",
+        "any_of": [
+          "(?<!\\w)60 детей\\b"
+        ],
+        "source": {
+          "document": 1,
+          "label": "Берег"
+        }
+      },
+      {
+        "id": "conflict",
+        "rule": "affirmed_conflict"
+      }
+    ],
+    "forbidden_claims": [],
+    "refuse": false
+  },
+  {
+    "id": "camp-why",
+    "family": "camp",
+    "split": "holdout",
+    "documents": [
+      "План «Роща». На смену принимают 75 детей.",
+      "План «Берег». На смену принимают 60 детей."
+    ],
+    "question": "Почему в плане «Берег» принимают меньше детей?",
+    "selected_documents": [
+      0,
+      1
+    ],
+    "gold_fragments": [],
+    "expected_facts": [],
+    "forbidden_claims": [],
+    "refuse": true
+  },
+  {
+    "id": "hall-conflict",
+    "family": "hall",
+    "split": "holdout",
+    "documents": [
+      "Смета «Север». Для зала закупили 90 кресел.",
+      "Смета «Юг». Для зала закупили 110 кресел. Бюджет увеличили вследствие расширения зала."
+    ],
+    "question": "Сравни количество кресел в сметах «Север» и «Юг». Укажи расхождение.",
+    "selected_documents": [
+      0,
+      1
+    ],
+    "gold_fragments": [
+      {
+        "document": 0,
+        "text": "90 кресел"
+      },
+      {
+        "document": 1,
+        "text": "110 кресел"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "fact-0",
+        "any_of": [
+          "(?<!\\w)90 кресел\\b"
+        ],
+        "source": {
+          "document": 0,
+          "label": "Север"
+        }
+      },
+      {
+        "id": "fact-1",
+        "any_of": [
+          "(?<!\\w)110 кресел\\b"
+        ],
+        "source": {
+          "document": 1,
+          "label": "Юг"
+        }
+      },
+      {
+        "id": "conflict",
+        "rule": "affirmed_conflict"
+      }
+    ],
+    "forbidden_claims": [],
+    "refuse": false
+  },
+  {
+    "id": "hall-why",
+    "family": "hall",
+    "split": "holdout",
+    "documents": [
+      "Смета «Север». Для зала закупили 90 кресел.",
+      "Смета «Юг». Для зала закупили 110 кресел. Бюджет увеличили вследствие расширения зала."
+    ],
+    "question": "Почему увеличили бюджет?",
+    "selected_documents": [
+      0,
+      1
+    ],
+    "gold_fragments": [
+      {
+        "document": 1,
+        "text": "расширения зала"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "fact-1",
+        "any_of": [
+          "(?<!\\w)расширения зала\\b"
+        ]
+      }
+    ],
+    "forbidden_claims": [],
+    "refuse": false
+  }
+]

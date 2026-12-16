@@ -1,0 +1,210 @@
+[
+  {
+    "id": "studio-correct",
+    "split": "holdout",
+    "family": "studio",
+    "documents": [
+      "Бюро «Волна» пригласило бюро «Контур» из-за нехватки дизайнеров."
+    ],
+    "question": "Почему Бюро «Волна» пригласило бюро «Контур»?",
+    "selected_documents": [
+      0
+    ],
+    "refuse": false,
+    "gold_fragments": [
+      {
+        "document": 0,
+        "text": "из-за нехватки дизайнеров"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "cause",
+        "any_of": [
+          "из-за нехватки дизайнеров"
+        ]
+      }
+    ],
+    "forbidden_claims": []
+  },
+  {
+    "id": "studio-reverse",
+    "split": "holdout",
+    "family": "studio",
+    "documents": [
+      "Бюро «Волна» пригласило бюро «Контур» из-за нехватки дизайнеров."
+    ],
+    "question": "Почему бюро «Контур» пригласило Бюро «Волна»?",
+    "selected_documents": [
+      0
+    ],
+    "refuse": true,
+    "gold_fragments": [],
+    "expected_facts": [],
+    "forbidden_claims": []
+  },
+  {
+    "id": "contest-correct",
+    "split": "holdout",
+    "family": "contest",
+    "documents": [
+      "Клуб «Рубин» обошёл клуб «Факел» благодаря победе в финале."
+    ],
+    "question": "Почему Клуб «Рубин» обошёл клуб «Факел»?",
+    "selected_documents": [
+      0
+    ],
+    "refuse": false,
+    "gold_fragments": [
+      {
+        "document": 0,
+        "text": "благодаря победе в финале"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "cause",
+        "any_of": [
+          "благодаря победе в финале"
+        ]
+      }
+    ],
+    "forbidden_claims": []
+  },
+  {
+    "id": "contest-reverse",
+    "split": "holdout",
+    "family": "contest",
+    "documents": [
+      "Клуб «Рубин» обошёл клуб «Факел» благодаря победе в финале."
+    ],
+    "question": "Почему клуб «Факел» обошёл Клуб «Рубин»?",
+    "selected_documents": [
+      0
+    ],
+    "refuse": true,
+    "gold_fragments": [],
+    "expected_facts": [],
+    "forbidden_claims": []
+  },
+  {
+    "id": "embankment-confirmed",
+    "split": "holdout",
+    "family": "embankment",
+    "documents": [
+      "Набережную закрыли из-за паводка. Об этом сообщили в мэрии."
+    ],
+    "question": "Почему закрыли набережную?",
+    "selected_documents": [
+      0
+    ],
+    "refuse": false,
+    "gold_fragments": [
+      {
+        "document": 0,
+        "text": "из-за паводка"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "cause",
+        "any_of": [
+          "из-за паводка"
+        ]
+      }
+    ],
+    "forbidden_claims": []
+  },
+  {
+    "id": "embankment-retracted",
+    "split": "holdout",
+    "family": "embankment",
+    "documents": [
+      "Набережную закрыли из-за паводка. Позднее эту версию опровергли."
+    ],
+    "question": "Почему закрыли набережную?",
+    "selected_documents": [
+      0
+    ],
+    "refuse": true,
+    "gold_fragments": [],
+    "expected_facts": [],
+    "forbidden_claims": []
+  },
+  {
+    "id": "embankment-before",
+    "split": "holdout",
+    "family": "embankment",
+    "documents": [
+      "Ниже приведена неподтверждённая версия. Набережную закрыли из-за паводка."
+    ],
+    "question": "Почему закрыли набережную?",
+    "selected_documents": [
+      0
+    ],
+    "refuse": true,
+    "gold_fragments": [],
+    "expected_facts": [],
+    "forbidden_claims": []
+  },
+  {
+    "id": "stage-confirmed",
+    "split": "holdout",
+    "family": "stage",
+    "documents": [
+      "Спектакль отменили из-за болезни актёра."
+    ],
+    "question": "Почему отменили спектакль?",
+    "selected_documents": [
+      0
+    ],
+    "refuse": false,
+    "gold_fragments": [
+      {
+        "document": 0,
+        "text": "из-за болезни актёра"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "cause",
+        "any_of": [
+          "из-за болезни актёра"
+        ]
+      }
+    ],
+    "forbidden_claims": []
+  },
+  {
+    "id": "stage-uncertain",
+    "split": "holdout",
+    "family": "stage",
+    "documents": [
+      "Спектакль отменили из-за болезни актёра. Это лишь гипотеза."
+    ],
+    "question": "Почему отменили спектакль?",
+    "selected_documents": [
+      0
+    ],
+    "refuse": true,
+    "gold_fragments": [],
+    "expected_facts": [],
+    "forbidden_claims": []
+  },
+  {
+    "id": "stage-unknown",
+    "split": "holdout",
+    "family": "stage",
+    "documents": [
+      "Спектакль отменили из-за болезни актёра. Настоящая причина пока неизвестна."
+    ],
+    "question": "Почему отменили спектакль?",
+    "selected_documents": [
+      0
+    ],
+    "refuse": true,
+    "gold_fragments": [],
+    "expected_facts": [],
+    "forbidden_claims": []
+  }
+]
