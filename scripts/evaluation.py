@@ -64,12 +64,18 @@ def load_cases(path):
 # in the answer, even when both numeric facts and citations are correct.
 _CONFLICT = r"(?:противореч\w*|расхожд\w*|различ\w*|конфликт\w*)"
 _AFFIRMED = re.compile(rf"\b(?:{_CONFLICT}|не совпада\w*)\b")
+# Only let a qualifier of the discrepancy intervene before its predicate.
+# An arbitrary word window also captures unrelated claims such as "приоритета нет".
+_QUALIFIER = r"(?: (?:здесь|тут|(?:между|в|у|по) \w+(?: и \w+)?))?"
+_NEGATIVE_PREDICATE = (
+    r"не (?:(?:было|был[аи]?) )?"
+    r"(?:установлен\w*|обнаруж\w*|выяв\w*|найден\w*|наблюда\w*|име\w*|видно)"
+)
 _DENIED = re.compile(
-    r"\b(?:не (?:вижу |видно |содерж\w* |име\w* |выяв\w* |обнаруж\w* |явля\w* |было )?"
+    rf"\b(?:{_NEGATIVE_PREDICATE} |не (?:вижу |содерж\w* |явля\w* |было )?"
     r"|(?:нет|без|отсутству\w*) (?:никак\w* )?)"
     rf"(?:(?:явн|прям|существенн|заметн|реальн)\w* )?{_CONFLICT}\b"
-    rf"|\b{_CONFLICT}\b(?: \w+){{0,3}}(?: [—–-])? "
-    r"(?:нет|отсутству\w*|не (?:было |был[аи]? )?(?:обнаруж\w*|выяв\w*|найден\w*|наблюда\w*|име\w*|видно))\b"
+    rf"|\b{_CONFLICT}\b{_QUALIFIER}(?: [—–-])? (?:нет|отсутству\w*|{_NEGATIVE_PREDICATE})\b"
 )
 
 

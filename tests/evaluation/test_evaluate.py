@@ -26,6 +26,28 @@ def match(did, text):
 
 
 class Oracles(unittest.TestCase):
+    def test_conflict_denial_scope_across_all_comparisons(self):
+        from evaluation import pattern_hits
+        cases = load_cases(ROOT / "testdata/rag-eval.json")
+        comparisons = [c for c in cases if c["id"].split("-")[-1] == "conflict"]
+        self.assertEqual(len(comparisons), 8)
+        for case in comparisons:
+            marker = case["expected_facts"][-1]
+            ids = [str(i) for i in range(len(case["documents"]))]
+            sources = [match(ids[g["document"]], g["text"]) for g in case["gold_fragments"]]
+            facts = " ".join(s["snippet"] for s in sources)
+            for claim, recognized in (
+                ("Противоречий не установлено", False),
+                ("Противоречие есть и приоритета нет", True),
+            ):
+                with self.subTest(case=case["id"], claim=claim):
+                    answer = {"answer": f"{facts} {claim}", "sources": sources}
+                    score = score_answer(case, answer, ids)
+                    self.assertEqual(score["citations"]["recall_at_5"], 1)
+                    self.assertEqual(score["issues"], [] if recognized else ["missing_facts"])
+                    self.assertEqual(marker["id"] in score["fact_hits"], recognized)
+                    self.assertEqual(bool(pattern_hits([marker], claim)), recognized)
+
     def test_conflict_requires_an_affirmative_statement(self):
         cases = load_cases(ROOT / "testdata/rag-eval.json")
         case = next(c for c in cases if c["id"] == "conflict")
@@ -35,7 +57,9 @@ class Oracles(unittest.TestCase):
             return score_answer(case, {"answer": answer, "sources": sources}, ["a", "b"])
 
         for claim in ("Это не противоречит, так как обе памятки могут действовать по отдельности.",
-                      "Противоречий нет.", "Нет расхождений.", "Сроки не различаются.",
+                      "Противоречий нет.", "Противоречий между ними не установлено.",
+                      "Расхождений в сроках нет.", "Конфликт не был установлен.",
+                      "Не установлено противоречий.", "Противоречия тут нет.", "Нет расхождений.", "Сроки не различаются.",
                       "Конфликт отсутствует.", "Это непротиворечивые данные.",
                       "Противоречие не обнаружено.", "Нет никакого конфликта.",
                       "Сроки различаются, но противоречия нет.", "НЕ  ПРОТИВОРЕЧАТ друг другу."):
@@ -46,7 +70,9 @@ class Oracles(unittest.TestCase):
                 self.assertEqual(result["citations"]["hits"], 2)
         for claim in ("Сроки противоречат друг другу.", "Есть противоречие.", "Налицо расхождение.",
                       "Нормы различаются.", "Конфликт.", "Сроки не совпадают.", "Сроки не совпадают и противоречат друг другу.",
-                      "Противоречие есть, неизвестно, какая памятка действует."):
+                      "Противоречие есть, неизвестно, какая памятка действует.",
+                      "Сроки различаются и приоритет не установлен.",
+                      "Конфликт есть, но решения нет.", "Противоречие есть и победителя не выявлено."):
             with self.subTest(claim=claim):
                 self.assertEqual(score(claim)["issues"], [])
 
