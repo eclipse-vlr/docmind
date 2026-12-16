@@ -175,14 +175,15 @@ func (p *OllamaChat) Chat(ctx context.Context, in ChatRequest) (ChatResult, erro
 	if err != nil {
 		return ChatResult{}, err
 	}
-	return guardLocalCauses(in, normalizeLocalAnswer(in, answer)), nil
+	answer = guardLocalCauses(in, normalizeLocalAnswer(in, answer))
+	return formatLocalComparison(in, answer), nil
 }
 
 // Only normalize standalone absence statements, never a sentence containing a
 // number or an additional claim. Validate the model's source IDs before this step.
 var localAbsence = regexp.MustCompile(`(?i)^[\p{L} -]+ не (?:указан[аыо]?|привед[её]н[аыо]?|сообщается)(?: в (?:предоставленных |выбранных |данных )?(?:фрагментах|документах|источниках))?[.!]?$`)
 var bareInteger = regexp.MustCompile(`^[0-9]+$`)
-var quantityQuestion = regexp.MustCompile(`(?i)(?:^|\s)сколько\s+(\p{L}+)(?:$|[?\s,])`)
+var quantityQuestion = regexp.MustCompile(`(?i)(?:^|\s)(?:сколько|число|количество)\s+(\p{L}+)(?:$|[?!.:\s,])`)
 var quantityInText = regexp.MustCompile(`(?:^|[\s(])([0-9]+)[ \t]+(\p{L}+)(?:$|[.,;:!?)]|\s)`)
 
 func normalizeLocalAnswer(in ChatRequest, out ChatResult) ChatResult {
@@ -204,7 +205,7 @@ func normalizeLocalAnswer(in ChatRequest, out ChatResult) ChatResult {
 			continue
 		}
 		for _, m := range quantityInText.FindAllStringSubmatch(f.Text, -1) {
-			if m[1] == text && strings.EqualFold(m[2], q[1]) {
+			if m[1] == text && sameUnit(strings.ToLower(m[2]), strings.ToLower(q[1])) {
 				out.Answer = text + " " + m[2]
 				return out
 			}

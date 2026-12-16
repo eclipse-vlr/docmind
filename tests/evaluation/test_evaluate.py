@@ -138,7 +138,9 @@ class Oracles(unittest.TestCase):
         for name, count in (("rag-eval.json", 33), ("rag-eval-unseen.json", 4),
                             ("rag-eval-transfer.json", 8), ("rag-eval-generalization.json", 12),
                             ("rag-eval-causes.json", 12),
-                            ("rag-eval-causes-blind.json", 6), ("rag-eval-event-scope.json", 10)):
+                            ("rag-eval-causes-blind.json", 6), ("rag-eval-event-scope.json", 10),
+                            ("rag-eval-language.json", 8),
+                            ("rag-eval-counts.json", 6)):
             cases = load_cases(ROOT / "testdata" / name)
             self.assertEqual(len(cases), count)
             self.assertFalse({d for c in existing for d in c["documents"]} &
