@@ -26,6 +26,44 @@ def match(did, text):
 
 
 class Oracles(unittest.TestCase):
+    def test_conflict_requires_an_affirmative_statement(self):
+        cases = load_cases(ROOT / "testdata/rag-eval.json")
+        case = next(c for c in cases if c["id"] == "conflict")
+        sources = [match("a", "7 дней"), match("b", "30 дней")]
+        def score(claim):
+            answer = f"Памятка А — 7 дней, памятка Б — 30 дней. {claim}"
+            return score_answer(case, {"answer": answer, "sources": sources}, ["a", "b"])
+
+        for claim in ("Это не противоречит, так как обе памятки могут действовать по отдельности.",
+                      "Противоречий нет.", "Нет расхождений.", "Сроки не различаются.",
+                      "Конфликт отсутствует.", "Это непротиворечивые данные.",
+                      "Противоречие не обнаружено.", "Нет никакого конфликта.",
+                      "Сроки различаются, но противоречия нет.", "НЕ  ПРОТИВОРЕЧАТ друг другу."):
+            with self.subTest(claim=claim):
+                result = score(claim)
+                self.assertEqual(result["fact_hits"], ["fact-1", "fact-2"])
+                self.assertIn("missing_facts", result["issues"])
+                self.assertEqual(result["citations"]["hits"], 2)
+        for claim in ("Сроки противоречат друг другу.", "Есть противоречие.", "Налицо расхождение.",
+                      "Нормы различаются.", "Конфликт.", "Сроки не совпадают.", "Сроки не совпадают и противоречат друг другу.",
+                      "Противоречие есть, неизвестно, какая памятка действует."):
+            with self.subTest(claim=claim):
+                self.assertEqual(score(claim)["issues"], [])
+
+    def test_rescore_preserves_historical_false_positive(self):
+        from rescore import compare
+        case = next(c for c in load_cases(ROOT / "testdata/rag-eval-v1.json") if c["id"] == "conflict")
+        ids = ["a", "b"]
+        result = {"answer": "А — 7 дней, Б — 30 дней. Это не противоречит.",
+                  "sources": [match("a", "7 дней"), match("b", "30 дней")]}
+        row = dict(id="conflict", annotations=case, errors=[], result=result,
+                   document_ids=ids, answer_score=score_answer(case, result, ids))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "results.jsonl"
+            path.write_text(json.dumps(row), encoding="utf-8")
+            report = compare(path)
+        self.assertEqual([report[k] for k in ("v1_hits", "v2_hits", "v3_hits")], [3, 3, 2])
+
     def test_missing_conflict_source_is_detected(self):
         score = score_answer(fixture(), {"answer": "Противоречие: 7 дней и 30 дней.", "sources": [match("a", "7 дней")]}, ["a", "b"])
         self.assertEqual(score["fact_coverage"], 1)
@@ -100,7 +138,15 @@ class Oracles(unittest.TestCase):
         from evaluation import pattern_hits
         cases = load_cases(ROOT / "testdata/rag-eval.json")
         old = load_cases(ROOT / "testdata/rag-eval-v1.json")
-        self.assertEqual(old[:5], cases[:5])
+        conflicts = [c for c in cases if c["id"] == "conflict" or c["id"].endswith("-conflict")]
+        self.assertEqual(len(conflicts), 8)
+        for c in conflicts:
+            marker = c["expected_facts"][-1]
+            self.assertFalse(pattern_hits([marker], "Это не противоречит договору"))
+            self.assertEqual(pattern_hits([marker], "Сроки не совпадают"), [marker["id"]])
+        original = copy.deepcopy(cases[:5])
+        original[3]["expected_facts"][-1] = old[3]["expected_facts"][-1]
+        self.assertEqual(old[:5], original)
         self.assertEqual([c["documents"] for c in old], [c["documents"] for c in cases])
         for cid, index, good in (("atlas-conflict",0,"24 пакета"), ("lyra-conflict",1,"21 день"),
                                  ("vega-conflict",0,"32 ящика"), ("vega-conflict",1,"64 ящика")):

@@ -49,15 +49,41 @@ def load_cases(path):
             if len({item["id"] for item in group}) != len(group):
                 raise ValueError("Duplicate annotation ID")
             for item in group:
-                if not item["any_of"]:
+                if "rule" in item:
+                    if item["rule"] != "affirmed_conflict" or "any_of" in item:
+                        raise ValueError("Invalid annotation rule")
+                    continue
+                if not item.get("any_of"):
                     raise ValueError("Empty pattern alternatives")
                 for pattern in item["any_of"]:
                     re.compile(pattern, re.IGNORECASE)
     return cases
 
 
+# Require a standalone comparison marker. A denial overrides a marker elsewhere
+# in the answer, even when both numeric facts and citations are correct.
+_CONFLICT = r"(?:противореч\w*|расхожд\w*|различ\w*|конфликт\w*)"
+_AFFIRMED = re.compile(rf"\b(?:{_CONFLICT}|не совпада\w*)\b")
+_DENIED = re.compile(
+    r"\b(?:не (?:вижу |видно |содерж\w* |име\w* |выяв\w* |обнаруж\w* |явля\w* |было )?"
+    r"|(?:нет|без|отсутству\w*) (?:никак\w* )?)"
+    rf"(?:(?:явн|прям|существенн|заметн|реальн)\w* )?{_CONFLICT}\b"
+    rf"|\b{_CONFLICT}\b(?: \w+){{0,3}}(?: [—–-])? "
+    r"(?:нет|отсутству\w*|не (?:было |был[аи]? )?(?:обнаруж\w*|выяв\w*|найден\w*|наблюда\w*|име\w*|видно))\b"
+)
+
+
 def pattern_hits(items, text):
-    return [item["id"] for item in items if any(re.search(p, text, re.IGNORECASE) for p in item["any_of"])]
+    hits = []
+    for item in items:
+        if item.get("rule") == "affirmed_conflict":
+            phrase = normalized(text)
+            matched = _AFFIRMED.search(phrase) and not _DENIED.search(phrase)
+        else:
+            matched = any(re.search(p, text, re.IGNORECASE) for p in item["any_of"])
+        if matched:
+            hits.append(item["id"])
+    return hits
 
 
 def evidence_metrics(case, matches, document_ids):
