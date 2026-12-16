@@ -18,6 +18,8 @@ func TestLocalChatContract(t *testing.T) {
 		{`{"result":{"answer":"text","source_ids":["s1"]}}`, false, false},
 		{`{"result":"insufficient_context"}`, true, false},
 		{`{"result":{"answer":"text","source_ids":["s5"]}}`, false, true},
+		{`{"result":{"answer":"Масса вазы не указана.","source_ids":["s1"]}}`, true, false},
+		{`{"result":{"answer":"Масса вазы не указана.","source_ids":["s5"]}}`, false, true},
 		{`{"result":"insufficient_context","source_ids":["s1"]}`, false, true},
 		{"broken", false, true},
 	} {
@@ -112,5 +114,25 @@ func TestLocalTransport(t *testing.T) {
 	cancel()
 	if _, err := p.Chat(ctx, chatInput()); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
+	}
+}
+
+func TestLocalAnswerNormalization(t *testing.T) {
+	in := ChatRequest{Question: "Сколько человек помещается в зале?", Fragments: []Fragment{{ID: "s1", Text: "Зал вмещает 18 человек."}, {ID: "s2", Text: "Очередь: 20 человек."}}}
+	for _, tc := range []struct{ raw, want string }{
+		{"18", "18 человек"}, {"20", "20"}, {"8", "8"}, {"18 мест", "18 мест"},
+		{"Цена билета в обсерваторию не указана в предоставленных фрагментах.", ""},
+		{"До сушки масса вазы не указана.", ""},
+		{"Цена 20 рублей, дата не указана.", "Цена 20 рублей, дата не указана."},
+		{"Срок не указан. Цена известна.", "Срок не указан. Цена известна."},
+	} {
+		got := normalizeLocalAnswer(in, ChatResult{Answer: tc.raw, SourceIDs: []string{"s1"}})
+		if got.Answer != tc.want || got.InsufficientContext != (tc.want == "") || (tc.want == "" && len(got.SourceIDs) > 0) {
+			t.Errorf("%q: %+v", tc.raw, got)
+		}
+	}
+	in.Question = "Сколько минут длится сеанс?"
+	if got := normalizeLocalAnswer(in, ChatResult{Answer: "18", SourceIDs: []string{"s1"}}); got.Answer != "18" {
+		t.Fatal(got)
 	}
 }

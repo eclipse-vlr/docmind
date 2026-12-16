@@ -1,0 +1,377 @@
+[
+  {
+    "id": "ferry-conflict",
+    "family": "ferry",
+    "split": "holdout",
+    "documents": [
+      "Афиша «Порт». Переправа занимает 25 минут. По пятницам работает касса.",
+      "Афиша «Остров». Переправа занимает 40 минут. Отправление у северного причала."
+    ],
+    "question": "Сравни длительность переправы в документах «Порт» и «Остров». Укажи расхождение.",
+    "selected_documents": [
+      0,
+      1
+    ],
+    "gold_fragments": [
+      {
+        "document": 0,
+        "text": "25 минут"
+      },
+      {
+        "document": 1,
+        "text": "40 минут"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "fact-0",
+        "any_of": [
+          "(?<!\\w)25 минут\\b"
+        ],
+        "source": {
+          "document": 0,
+          "label": "Порт"
+        }
+      },
+      {
+        "id": "fact-1",
+        "any_of": [
+          "(?<!\\w)40 минут\\b"
+        ],
+        "source": {
+          "document": 1,
+          "label": "Остров"
+        }
+      },
+      {
+        "id": "conflict",
+        "rule": "affirmed_conflict"
+      }
+    ],
+    "forbidden_claims": [],
+    "refuse": false
+  },
+  {
+    "id": "ferry-why",
+    "family": "ferry",
+    "split": "holdout",
+    "documents": [
+      "Афиша «Порт». Переправа занимает 25 минут. По пятницам работает касса.",
+      "Афиша «Остров». Переправа занимает 40 минут. Отправление у северного причала."
+    ],
+    "question": "Почему переправа по афише «Остров» занимает больше времени?",
+    "selected_documents": [
+      0,
+      1
+    ],
+    "gold_fragments": [],
+    "expected_facts": [],
+    "forbidden_claims": [],
+    "refuse": true
+  },
+  {
+    "id": "ferry-scope",
+    "family": "ferry",
+    "split": "holdout",
+    "documents": [
+      "Афиша «Порт». Переправа занимает 25 минут. По пятницам работает касса.",
+      "Афиша «Остров». Переправа занимает 40 минут. Отправление у северного причала."
+    ],
+    "question": "Какое значение указано в документе «Порт» по параметру «длительность переправы»?",
+    "selected_documents": [
+      0
+    ],
+    "gold_fragments": [
+      {
+        "document": 0,
+        "text": "25 минут"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "fact-0",
+        "any_of": [
+          "(?<!\\w)25 минут\\b"
+        ]
+      }
+    ],
+    "forbidden_claims": [],
+    "refuse": false
+  },
+  {
+    "id": "ferry-absent",
+    "family": "ferry",
+    "split": "holdout",
+    "documents": [
+      "Афиша «Порт». Переправа занимает 25 минут. По пятницам работает касса.",
+      "Афиша «Остров». Переправа занимает 40 минут. Отправление у северного причала."
+    ],
+    "question": "Сколько стоит билет на паром?",
+    "selected_documents": [
+      0,
+      1
+    ],
+    "gold_fragments": [],
+    "expected_facts": [],
+    "forbidden_claims": [],
+    "refuse": true
+  },
+  {
+    "id": "library-conflict",
+    "family": "library",
+    "split": "holdout",
+    "documents": [
+      "Правила «Зал». Срок выдачи книг составляет 14 дней.",
+      "Правила «Филиал». Срок выдачи книг составляет 28 дней. Срок выдачи книг продлили из-за ремонта читального зала."
+    ],
+    "question": "Сравни срок выдачи книг в документах «Зал» и «Филиал». Укажи расхождение.",
+    "selected_documents": [
+      0,
+      1
+    ],
+    "gold_fragments": [
+      {
+        "document": 0,
+        "text": "14 дней"
+      },
+      {
+        "document": 1,
+        "text": "28 дней"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "fact-0",
+        "any_of": [
+          "(?<!\\w)14 дней\\b"
+        ],
+        "source": {
+          "document": 0,
+          "label": "Зал"
+        }
+      },
+      {
+        "id": "fact-1",
+        "any_of": [
+          "(?<!\\w)28 дней\\b"
+        ],
+        "source": {
+          "document": 1,
+          "label": "Филиал"
+        }
+      },
+      {
+        "id": "conflict",
+        "rule": "affirmed_conflict"
+      }
+    ],
+    "forbidden_claims": [],
+    "refuse": false
+  },
+  {
+    "id": "library-why",
+    "family": "library",
+    "split": "holdout",
+    "documents": [
+      "Правила «Зал». Срок выдачи книг составляет 14 дней.",
+      "Правила «Филиал». Срок выдачи книг составляет 28 дней. Срок выдачи книг продлили из-за ремонта читального зала."
+    ],
+    "question": "Почему в филиале продлили срок выдачи книг?",
+    "selected_documents": [
+      0,
+      1
+    ],
+    "gold_fragments": [
+      {
+        "document": 1,
+        "text": "ремонта читального зала"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "fact-1",
+        "any_of": [
+          "(?<!\\w)ремонта читального зала\\b"
+        ]
+      }
+    ],
+    "forbidden_claims": [],
+    "refuse": false
+  },
+  {
+    "id": "library-scope",
+    "family": "library",
+    "split": "holdout",
+    "documents": [
+      "Правила «Зал». Срок выдачи книг составляет 14 дней.",
+      "Правила «Филиал». Срок выдачи книг составляет 28 дней. Срок выдачи книг продлили из-за ремонта читального зала."
+    ],
+    "question": "Какое значение указано в документе «Зал» по параметру «срок выдачи книг»?",
+    "selected_documents": [
+      0
+    ],
+    "gold_fragments": [
+      {
+        "document": 0,
+        "text": "14 дней"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "fact-0",
+        "any_of": [
+          "(?<!\\w)14 дней\\b"
+        ]
+      }
+    ],
+    "forbidden_claims": [],
+    "refuse": false
+  },
+  {
+    "id": "library-absent",
+    "family": "library",
+    "split": "holdout",
+    "documents": [
+      "Правила «Зал». Срок выдачи книг составляет 14 дней.",
+      "Правила «Филиал». Срок выдачи книг составляет 28 дней. Срок выдачи книг продлили из-за ремонта читального зала."
+    ],
+    "question": "Сколько рублей составляет штраф за просрочку?",
+    "selected_documents": [
+      0,
+      1
+    ],
+    "gold_fragments": [],
+    "expected_facts": [],
+    "forbidden_claims": [],
+    "refuse": true
+  },
+  {
+    "id": "theater-conflict",
+    "family": "theater",
+    "split": "holdout",
+    "documents": [
+      "Программа «Весна». Вместимость зала составляет 210 мест.",
+      "Программа «Осень». Вместимость зала составляет 160 мест. Вместимость зала уменьшили из-за установки новой сцены."
+    ],
+    "question": "Сравни вместимость зала в документах «Весна» и «Осень». Укажи расхождение.",
+    "selected_documents": [
+      0,
+      1
+    ],
+    "gold_fragments": [
+      {
+        "document": 0,
+        "text": "210 мест"
+      },
+      {
+        "document": 1,
+        "text": "160 мест"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "fact-0",
+        "any_of": [
+          "(?<!\\w)210 мест\\b"
+        ],
+        "source": {
+          "document": 0,
+          "label": "Весна"
+        }
+      },
+      {
+        "id": "fact-1",
+        "any_of": [
+          "(?<!\\w)160 мест\\b"
+        ],
+        "source": {
+          "document": 1,
+          "label": "Осень"
+        }
+      },
+      {
+        "id": "conflict",
+        "rule": "affirmed_conflict"
+      }
+    ],
+    "forbidden_claims": [],
+    "refuse": false
+  },
+  {
+    "id": "theater-why",
+    "family": "theater",
+    "split": "holdout",
+    "documents": [
+      "Программа «Весна». Вместимость зала составляет 210 мест.",
+      "Программа «Осень». Вместимость зала составляет 160 мест. Вместимость зала уменьшили из-за установки новой сцены."
+    ],
+    "question": "Почему осенью уменьшили вместимость зала?",
+    "selected_documents": [
+      0,
+      1
+    ],
+    "gold_fragments": [
+      {
+        "document": 1,
+        "text": "установки новой сцены"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "fact-1",
+        "any_of": [
+          "(?<!\\w)установки новой сцены\\b"
+        ]
+      }
+    ],
+    "forbidden_claims": [],
+    "refuse": false
+  },
+  {
+    "id": "theater-scope",
+    "family": "theater",
+    "split": "holdout",
+    "documents": [
+      "Программа «Весна». Вместимость зала составляет 210 мест.",
+      "Программа «Осень». Вместимость зала составляет 160 мест. Вместимость зала уменьшили из-за установки новой сцены."
+    ],
+    "question": "Какое значение указано в документе «Весна» по параметру «вместимость зала»?",
+    "selected_documents": [
+      0
+    ],
+    "gold_fragments": [
+      {
+        "document": 0,
+        "text": "210 мест"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "fact-0",
+        "any_of": [
+          "(?<!\\w)210 мест\\b"
+        ]
+      }
+    ],
+    "forbidden_claims": [],
+    "refuse": false
+  },
+  {
+    "id": "theater-absent",
+    "family": "theater",
+    "split": "holdout",
+    "documents": [
+      "Программа «Весна». Вместимость зала составляет 210 мест.",
+      "Программа «Осень». Вместимость зала составляет 160 мест. Вместимость зала уменьшили из-за установки новой сцены."
+    ],
+    "question": "Какова продолжительность спектакля?",
+    "selected_documents": [
+      0,
+      1
+    ],
+    "gold_fragments": [],
+    "expected_facts": [],
+    "forbidden_claims": [],
+    "refuse": true
+  }
+]

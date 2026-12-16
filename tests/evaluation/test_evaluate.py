@@ -26,6 +26,127 @@ def match(did, text):
 
 
 class Oracles(unittest.TestCase):
+    def test_conflict_values_belong_to_the_named_document(self):
+        cases = load_cases(ROOT / "testdata/rag-eval.json")
+        comparisons = [c for c in cases if c["id"].endswith("conflict")]
+        self.assertEqual(len(comparisons), 8)
+        for case in comparisons:
+            ids = [str(i) for i in range(len(case["documents"]))]
+            g1, g2 = case["gold_fragments"]
+            sources = [match(ids[g["document"]], g["text"]) for g in (g2, g1)]
+            x, y = [g["text"].split("составляет ")[-1].rstrip(".") for g in (g1, g2)]
+            for text, ok in (
+                (f"А: {x}, Б: {y}", True),
+                (f"Б — {y}, А — {x}", True),
+                (f"А: {y}, Б: {x}", False),
+                (f"Б — {x}, А — {y}", False),
+                (f"{x} и {y}", False),
+                (f"А: {x}, А: {y}", False),
+                (f"А: {x} и {y}, Б: {y}", False),
+            ):
+                with self.subTest(case=case["id"], answer=text):
+                    result = dict(answer="Противоречие: " + text, sources=sources)
+                    score = score_answer(case, result, ids)
+                    self.assertEqual(score["citations"]["hits"], 2)
+                    self.assertEqual(score["issues"], [] if ok else ["missing_facts"])
+                    if not ok:
+                        self.assertLess(score["fact_coverage"], 1)
+
+    def test_invalid_fact_binding_is_rejected(self):
+        cases = load_cases(ROOT / "testdata/rag-eval.json")
+        case = next(c for c in cases if c["id"] == "atlas-conflict")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "cases.json"
+            for key, value in (("label", "Б"), ("document", 1), ("document", 2)):
+                with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                    invalid = copy.deepcopy(case)
+                    invalid["expected_facts"][0]["source"][key] = value
+                    path.write_text(json.dumps([invalid]), encoding="utf-8")
+                    load_cases(path)
+
+    def test_rescore_distinguishes_presence_from_attribution(self):
+        from rescore import compare
+        case = next(c for c in load_cases(ROOT / "testdata/rag-eval.json") if c["id"] == "conflict")
+        for fact in case["expected_facts"][:-1]:
+            fact.pop("source")
+        ids = ["a", "b"]
+        result = dict(answer="Противоречие: А — 30 дней, Б — 7 дней.",
+                      sources=[match("a", "7 дней"), match("b", "30 дней")])
+        row = dict(id=case["id"], annotations=case, errors=[], result=result,
+                   document_ids=ids, answer_score=score_answer(case, result, ids))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "results.jsonl"
+            path.write_text(json.dumps(row), encoding="utf-8")
+            report = compare(path)
+            self.assertEqual((report["v3_hits"], report["v4_hits"]), (3, 1))
+
+    def test_question_cannot_support_a_cause(self):
+        from evaluation import unsupported_cause
+        answer = "Рейс перенесли из-за тумана."
+        for suffix in ("?", "? Это только предположение."):
+            self.assertTrue(unsupported_cause(answer, [match("a", answer[:-1] + suffix)]))
+        self.assertFalse(unsupported_cause(answer, [match("a", answer)]))
+
+    def test_additional_unsupported_cause_fails_with_complete_facts(self):
+        case = next(c for c in load_cases(ROOT / "testdata/rag-eval-generalization.json")
+                    if c["id"] == "bakery-conflict")
+        ids = ["a", "b"]
+        sources = [match(ids[i], text) for i, text in enumerate(case["documents"])]
+        answer = "Различие: Клён — 460 граммов, Липа — 520 граммов."
+        extra = " Различие связано с размером буханки."
+        result = dict(answer=answer + extra, sources=sources)
+        score = score_answer(case, result, ids)
+        self.assertEqual(score["fact_coverage"], 1)
+        self.assertEqual(score["issues"], ["unsupported_cause"])
+        sources[0]["snippet"] += extra
+        self.assertEqual(score_answer(case, result, ids)["issues"], [])
+        result["answer"] = answer + " Различие не связано с размером буханки."
+        self.assertIn("unsupported_cause", score_answer(case, result, ids)["issues"])
+
+    def test_intro_can_name_both_sources_but_cannot_hide_swapped_values(self):
+        case = next(c for c in load_cases(ROOT / "testdata/rag-eval-causes.json")
+                    if c["id"] == "ferry-conflict")
+        ids = ["a", "b"]
+        sources = [match(ids[i], text) for i, text in enumerate(case["documents"])]
+        for x, y, ok in ((25, 40, True), (40, 25, False)):
+            text = (f"Документы «Порт» и «Остров» различаются: в «Порт» указано {x} минут, "
+                    f"а в «Остров» — {y} минут.")
+            score = score_answer(case, dict(answer=text, sources=sources), ids)
+            self.assertEqual(score["issues"], [] if ok else ["missing_facts"])
+
+    def test_named_sources_in_prose(self):
+        cases = load_cases(ROOT / "testdata/rag-eval-transfer.json")
+        for case in cases:
+            if not case["id"].endswith("conflict"):
+                continue
+            labels = [f["source"]["label"] for f in case["expected_facts"][:2]]
+            ids = ["a", "b"]
+            sources = [match(ids[g["document"]], g["text"]) for g in case["gold_fragments"]]
+            x, y = [s["snippet"] for s in sources]
+            for left, right, ok in ((x, y, True), (y, x, False)):
+                result = dict(answer=f"Противоречие. «{labels[1]}» допускает до {right}, "
+                                     f"а «{labels[0]}» указывает {left}.", sources=sources)
+                self.assertEqual(score_answer(case, result, ids)["issues"],
+                                 [] if ok else ["missing_facts"])
+            for clause in (f"не {x}", f"не содержит числа. Другая норма — {x}"):
+                result = dict(answer=f"Противоречие. {labels[0]} — {clause}, {labels[1]} — {y}",
+                              sources=sources)
+                self.assertIn("missing_facts", score_answer(case, result, ids)["issues"])
+
+    def test_transfer_documents_are_separate(self):
+        existing = []
+        for name, count in (("rag-eval.json", 33), ("rag-eval-unseen.json", 4),
+                            ("rag-eval-transfer.json", 8), ("rag-eval-generalization.json", 12),
+                            ("rag-eval-causes.json", 12),
+                            ("rag-eval-causes-blind.json", 6), ("rag-eval-event-scope.json", 10)):
+            cases = load_cases(ROOT / "testdata" / name)
+            self.assertEqual(len(cases), count)
+            self.assertFalse({d for c in existing for d in c["documents"]} &
+                             {d for c in cases for d in c["documents"]})
+            for key in ("family", "id"):
+                self.assertFalse({c[key] for c in existing} & {c[key] for c in cases})
+            existing.extend(cases)
+
     def test_conflict_denial_scope_across_all_comparisons(self):
         from evaluation import pattern_hits
         cases = load_cases(ROOT / "testdata/rag-eval.json")
@@ -35,7 +156,7 @@ class Oracles(unittest.TestCase):
             marker = case["expected_facts"][-1]
             ids = [str(i) for i in range(len(case["documents"]))]
             sources = [match(ids[g["document"]], g["text"]) for g in case["gold_fragments"]]
-            facts = " ".join(s["snippet"] for s in sources)
+            facts = ", ".join(f"{label} — {s['snippet']}" for label, s in zip("АБ", sources))
             for claim, recognized in (
                 ("Противоречий не установлено", False),
                 ("Противоречий между двумя документами нет", False),
@@ -95,6 +216,36 @@ class Oracles(unittest.TestCase):
             path.write_text(json.dumps(row), encoding="utf-8")
             report = compare(path)
         self.assertEqual([report[k] for k in ("v1_hits", "v2_hits", "v3_hits")], [3, 3, 2])
+
+    def test_paraphrased_quantity_requires_unit_even_with_correct_citation(self):
+        cases = {c["id"]: c for c in load_cases(ROOT / "testdata/rag-eval.json")}
+        for cid, number, unit in (("atlas-paraphrase", "24", "пакета"),
+                                  ("delta-paraphrase", "80", "записей")):
+            with self.subTest(case=cid):
+                case = cases[cid]
+                ids = [str(i) for i in range(len(case["documents"]))]
+                gold = case["gold_fragments"][0]
+                result = dict(answer=number, sources=[match(ids[gold["document"]], gold["text"])])
+                self.assertEqual(score_answer(case, result, ids)["issues"], ["missing_facts"])
+                result["answer"] = f"{number} {unit}"
+                self.assertEqual(score_answer(case, result, ids)["issues"], [])
+
+    def test_rescore_keeps_original_units_and_evidence(self):
+        from rescore import compare
+        for dataset in ("rag-eval-v1.json", "rag-eval.json"):
+            case = next(c for c in load_cases(ROOT / "testdata" / dataset) if c["id"] == "atlas-paraphrase")
+            ids = ["a", "b", "c"]
+            result = dict(answer="24 пакета", sources=[match("a", case["gold_fragments"][0]["text"])])
+            row = dict(id=case["id"], annotations=case, errors=[], result=result,
+                       document_ids=ids, answer_score=score_answer(case, result, ids))
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "results.jsonl"
+                path.write_text(json.dumps(row), encoding="utf-8")
+                self.assertEqual(compare(path)["v3_hits"], 1)
+                case["gold_fragments"][0]["text"] = "unrelated"
+                path.write_text(json.dumps(row), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "Incompatible input"):
+                    compare(path)
 
     def test_missing_conflict_source_is_detected(self):
         score = score_answer(fixture(), {"answer": "Противоречие: 7 дней и 30 дней.", "sources": [match("a", "7 дней")]}, ["a", "b"])
@@ -178,8 +329,18 @@ class Oracles(unittest.TestCase):
             self.assertEqual(pattern_hits([marker], "Сроки не совпадают"), [marker["id"]])
         original = copy.deepcopy(cases[:5])
         original[3]["expected_facts"][-1] = old[3]["expected_facts"][-1]
+        for fact in original[3]["expected_facts"][:-1]:
+            fact.pop("source")
         self.assertEqual(old[:5], original)
-        self.assertEqual([c["documents"] for c in old], [c["documents"] for c in cases])
+        corrections = {"24 пакетов": "24 пакета", "21 дней": "21 день",
+                       "32 ящиков": "32 ящика", "64 ящиков": "64 ящика"}
+        self.assertEqual([c["id"] for c in old], [c["id"] for c in cases])
+        for before, after in zip(old, cases):
+            for key in ("documents", "gold_fragments", "evidence"):
+                expected = json.dumps(before[key], ensure_ascii=False)
+                for wrong, right in corrections.items():
+                    expected = expected.replace(wrong, right)
+                self.assertEqual(json.loads(expected), after[key], (before["id"], key))
         for cid, index, good in (("atlas-conflict",0,"24 пакета"), ("lyra-conflict",1,"21 день"),
                                  ("vega-conflict",0,"32 ящика"), ("vega-conflict",1,"64 ящика")):
             fact = next(c for c in cases if c["id"] == cid)["expected_facts"][index]
@@ -353,6 +514,8 @@ class PaidPilotPolicy(unittest.TestCase):
                 self.assertEqual(evaluate.main(), 1)
             row = json.loads((out / "results.jsonl").read_text(encoding="utf-8"))
             summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+            manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["dataset_version"], "documents-v2/annotations-v4")
             self.assertEqual(row["errors"][0]["stage"], "search_cli")
             self.assertEqual(summary["all"]["error_cases"], 1)
             self.assertEqual(summary["incomplete_cases"], 4)
