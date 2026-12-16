@@ -66,7 +66,10 @@ _CONFLICT = r"(?:противореч\w*|расхожд\w*|различ\w*|ко�
 _AFFIRMED = re.compile(rf"\b(?:{_CONFLICT}|не совпада\w*)\b")
 # Only let a qualifier of the discrepancy intervene before its predicate.
 # An arbitrary word window also captures unrelated claims such as "приоритета нет".
-_QUALIFIER = r"(?: (?:здесь|тут|(?:между|в|у|по) \w+(?: и \w+)?))?"
+# Allow several words inside a prepositional phrase, but stop before an
+# affirmative predicate or a new clause ("есть и приоритета нет").
+_MODIFIER = r"(?!(?:есть|имеется|имеются|присутствует|но|однако|а также|приоритет\w*|решени\w*)\b)\w+"
+_QUALIFIER = rf"(?: (?:здесь|тут|(?:между|в|у|по)(?: {_MODIFIER}){{1,6}}))?"
 _NEGATIVE_PREDICATE = (
     r"не (?:(?:было|был[аи]?) )?"
     r"(?:установлен\w*|обнаруж\w*|выяв\w*|найден\w*|наблюда\w*|име\w*|видно)"
