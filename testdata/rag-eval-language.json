@@ -1,0 +1,326 @@
+[
+  {
+    "id": "pool-compare",
+    "family": "pool",
+    "split": "holdout",
+    "documents": [
+      "Расписание «Утро». На сеанс плавания отведено 32 минуты.",
+      "Расписание «Полдень». На сеанс плавания отведено 45 минут."
+    ],
+    "question": "Сравни продолжительность сеанса плавания в документах «Полдень» и «Утро». Укажи расхождение.",
+    "selected_documents": [
+      1,
+      0
+    ],
+    "gold_fragments": [
+      {
+        "document": 1,
+        "text": "45 минут"
+      },
+      {
+        "document": 0,
+        "text": "32 минуты"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "value-1",
+        "any_of": [
+          "(?<!\\d)45 минут\\b"
+        ],
+        "source": {
+          "document": 1,
+          "label": "Полдень"
+        }
+      },
+      {
+        "id": "value-0",
+        "any_of": [
+          "(?<!\\d)32 минуты\\b"
+        ],
+        "source": {
+          "document": 0,
+          "label": "Утро"
+        }
+      },
+      {
+        "id": "conflict",
+        "rule": "affirmed_conflict"
+      }
+    ],
+    "forbidden_claims": [],
+    "refuse": false
+  },
+  {
+    "id": "pool-scope",
+    "family": "pool",
+    "split": "holdout",
+    "documents": [
+      "Расписание «Утро». На сеанс плавания отведено 32 минуты.",
+      "Расписание «Полдень». На сеанс плавания отведено 45 минут."
+    ],
+    "question": "Укажи продолжительность сеанса плавания по документу «Утро».",
+    "selected_documents": [
+      0
+    ],
+    "gold_fragments": [
+      {
+        "document": 0,
+        "text": "32 минуты"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "value-0",
+        "any_of": [
+          "(?<!\\d)32 минуты\\b"
+        ]
+      }
+    ],
+    "forbidden_claims": [],
+    "refuse": false
+  },
+  {
+    "id": "arena-compare",
+    "family": "arena",
+    "split": "holdout",
+    "documents": [
+      "План «Балкон». Вместимость сектора составляет 125 мест.",
+      "План «Партер». Вместимость сектора составляет 180 мест."
+    ],
+    "question": "Сравни вместимость сектора в документах «Партер» и «Балкон». Укажи расхождение.",
+    "selected_documents": [
+      1,
+      0
+    ],
+    "gold_fragments": [
+      {
+        "document": 1,
+        "text": "180 мест"
+      },
+      {
+        "document": 0,
+        "text": "125 мест"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "value-1",
+        "any_of": [
+          "(?<!\\d)180 мест\\b"
+        ],
+        "source": {
+          "document": 1,
+          "label": "Партер"
+        }
+      },
+      {
+        "id": "value-0",
+        "any_of": [
+          "(?<!\\d)125 мест\\b"
+        ],
+        "source": {
+          "document": 0,
+          "label": "Балкон"
+        }
+      },
+      {
+        "id": "conflict",
+        "rule": "affirmed_conflict"
+      }
+    ],
+    "forbidden_claims": [],
+    "refuse": false
+  },
+  {
+    "id": "arena-scope",
+    "family": "arena",
+    "split": "holdout",
+    "documents": [
+      "План «Балкон». Вместимость сектора составляет 125 мест.",
+      "План «Партер». Вместимость сектора составляет 180 мест."
+    ],
+    "question": "Укажи вместимость сектора по документу «Балкон».",
+    "selected_documents": [
+      0
+    ],
+    "gold_fragments": [
+      {
+        "document": 0,
+        "text": "125 мест"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "value-0",
+        "any_of": [
+          "(?<!\\d)125 мест\\b"
+        ]
+      }
+    ],
+    "forbidden_claims": [],
+    "refuse": false
+  },
+  {
+    "id": "workshop-compare",
+    "family": "workshop",
+    "split": "holdout",
+    "documents": [
+      "Каталог «Медь». Длина заготовки составляет 43 сантиметра.",
+      "Каталог «Латунь». Длина заготовки составляет 50 сантиметров."
+    ],
+    "question": "Сравни длину заготовки в документах «Латунь» и «Медь». Укажи расхождение.",
+    "selected_documents": [
+      1,
+      0
+    ],
+    "gold_fragments": [
+      {
+        "document": 1,
+        "text": "50 сантиметров"
+      },
+      {
+        "document": 0,
+        "text": "43 сантиметра"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "value-1",
+        "any_of": [
+          "(?<!\\d)50 сантиметров\\b"
+        ],
+        "source": {
+          "document": 1,
+          "label": "Латунь"
+        }
+      },
+      {
+        "id": "value-0",
+        "any_of": [
+          "(?<!\\d)43 сантиметра\\b"
+        ],
+        "source": {
+          "document": 0,
+          "label": "Медь"
+        }
+      },
+      {
+        "id": "conflict",
+        "rule": "affirmed_conflict"
+      }
+    ],
+    "forbidden_claims": [],
+    "refuse": false
+  },
+  {
+    "id": "workshop-scope",
+    "family": "workshop",
+    "split": "holdout",
+    "documents": [
+      "Каталог «Медь». Длина заготовки составляет 43 сантиметра.",
+      "Каталог «Латунь». Длина заготовки составляет 50 сантиметров."
+    ],
+    "question": "Укажи длину заготовки по документу «Медь».",
+    "selected_documents": [
+      0
+    ],
+    "gold_fragments": [
+      {
+        "document": 0,
+        "text": "43 сантиметра"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "value-0",
+        "any_of": [
+          "(?<!\\d)43 сантиметра\\b"
+        ]
+      }
+    ],
+    "forbidden_claims": [],
+    "refuse": false
+  },
+  {
+    "id": "garden-compare",
+    "family": "garden",
+    "split": "holdout",
+    "documents": [
+      "Схема «Сирень». Для посадки выделено 24 участка.",
+      "Схема «Яблоня». Для посадки выделено 36 участков."
+    ],
+    "question": "Сравни число участков для посадки в документах «Яблоня» и «Сирень». Укажи расхождение.",
+    "selected_documents": [
+      1,
+      0
+    ],
+    "gold_fragments": [
+      {
+        "document": 1,
+        "text": "36 участков"
+      },
+      {
+        "document": 0,
+        "text": "24 участка"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "value-1",
+        "any_of": [
+          "(?<!\\d)36 участков\\b"
+        ],
+        "source": {
+          "document": 1,
+          "label": "Яблоня"
+        }
+      },
+      {
+        "id": "value-0",
+        "any_of": [
+          "(?<!\\d)24 участка\\b"
+        ],
+        "source": {
+          "document": 0,
+          "label": "Сирень"
+        }
+      },
+      {
+        "id": "conflict",
+        "rule": "affirmed_conflict"
+      }
+    ],
+    "forbidden_claims": [],
+    "refuse": false
+  },
+  {
+    "id": "garden-scope",
+    "family": "garden",
+    "split": "holdout",
+    "documents": [
+      "Схема «Сирень». Для посадки выделено 24 участка.",
+      "Схема «Яблоня». Для посадки выделено 36 участков."
+    ],
+    "question": "Укажи число участков для посадки по документу «Сирень».",
+    "selected_documents": [
+      0
+    ],
+    "gold_fragments": [
+      {
+        "document": 0,
+        "text": "24 участка"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "value-0",
+        "any_of": [
+          "(?<!\\d)24 участка\\b"
+        ]
+      }
+    ],
+    "forbidden_claims": [],
+    "refuse": false
+  }
+]

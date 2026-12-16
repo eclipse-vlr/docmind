@@ -1,0 +1,245 @@
+[
+  {
+    "id": "archive-compare",
+    "family": "archive",
+    "split": "holdout",
+    "documents": [
+      "Опись «Шёлк». В отдел передано 42 папки.",
+      "Опись «Лён». В отдел передано 65 папок."
+    ],
+    "question": "Сравни количество папок в документах «Лён» и «Шёлк». Укажи различие.",
+    "selected_documents": [
+      1,
+      0
+    ],
+    "gold_fragments": [
+      {
+        "document": 1,
+        "text": "65 папок"
+      },
+      {
+        "document": 0,
+        "text": "42 папки"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "value-1",
+        "any_of": [
+          "(?<!\\d)65 папок\\b"
+        ],
+        "source": {
+          "document": 1,
+          "label": "Лён"
+        }
+      },
+      {
+        "id": "value-0",
+        "any_of": [
+          "(?<!\\d)42 папки\\b"
+        ],
+        "source": {
+          "document": 0,
+          "label": "Шёлк"
+        }
+      },
+      {
+        "id": "conflict",
+        "rule": "affirmed_conflict"
+      }
+    ],
+    "forbidden_claims": [],
+    "refuse": false
+  },
+  {
+    "id": "archive-scope",
+    "family": "archive",
+    "split": "holdout",
+    "documents": [
+      "Опись «Шёлк». В отдел передано 42 папки.",
+      "Опись «Лён». В отдел передано 65 папок."
+    ],
+    "question": "Назови количество папок по документу «Шёлк».",
+    "selected_documents": [
+      0
+    ],
+    "gold_fragments": [
+      {
+        "document": 0,
+        "text": "42 папки"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "value-0",
+        "any_of": [
+          "(?<!\\d)42 папки\\b"
+        ]
+      }
+    ],
+    "forbidden_claims": [],
+    "refuse": false
+  },
+  {
+    "id": "warehouse-compare",
+    "family": "warehouse",
+    "split": "holdout",
+    "documents": [
+      "Сводка «Альфа». В резерв выделено 33 ящика.",
+      "Сводка «Омега». В резерв выделено 46 ящиков."
+    ],
+    "question": "Сравни число ящиков в документах «Омега» и «Альфа». Укажи различие.",
+    "selected_documents": [
+      1,
+      0
+    ],
+    "gold_fragments": [
+      {
+        "document": 1,
+        "text": "46 ящиков"
+      },
+      {
+        "document": 0,
+        "text": "33 ящика"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "value-1",
+        "any_of": [
+          "(?<!\\d)46 ящиков\\b"
+        ],
+        "source": {
+          "document": 1,
+          "label": "Омега"
+        }
+      },
+      {
+        "id": "value-0",
+        "any_of": [
+          "(?<!\\d)33 ящика\\b"
+        ],
+        "source": {
+          "document": 0,
+          "label": "Альфа"
+        }
+      },
+      {
+        "id": "conflict",
+        "rule": "affirmed_conflict"
+      }
+    ],
+    "forbidden_claims": [],
+    "refuse": false
+  },
+  {
+    "id": "warehouse-scope",
+    "family": "warehouse",
+    "split": "holdout",
+    "documents": [
+      "Сводка «Альфа». В резерв выделено 33 ящика.",
+      "Сводка «Омега». В резерв выделено 46 ящиков."
+    ],
+    "question": "Назови число ящиков по документу «Альфа».",
+    "selected_documents": [
+      0
+    ],
+    "gold_fragments": [
+      {
+        "document": 0,
+        "text": "33 ящика"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "value-0",
+        "any_of": [
+          "(?<!\\d)33 ящика\\b"
+        ]
+      }
+    ],
+    "forbidden_claims": [],
+    "refuse": false
+  },
+  {
+    "id": "lab-compare",
+    "family": "lab",
+    "split": "holdout",
+    "documents": [
+      "Отчёт «Фокус». На проверку отправлено 28 образцов.",
+      "Отчёт «Призма». На проверку отправлено 52 образца."
+    ],
+    "question": "Сравни количество образцов в документах «Призма» и «Фокус». Укажи различие.",
+    "selected_documents": [
+      1,
+      0
+    ],
+    "gold_fragments": [
+      {
+        "document": 1,
+        "text": "52 образца"
+      },
+      {
+        "document": 0,
+        "text": "28 образцов"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "value-1",
+        "any_of": [
+          "(?<!\\d)52 образца\\b"
+        ],
+        "source": {
+          "document": 1,
+          "label": "Призма"
+        }
+      },
+      {
+        "id": "value-0",
+        "any_of": [
+          "(?<!\\d)28 образцов\\b"
+        ],
+        "source": {
+          "document": 0,
+          "label": "Фокус"
+        }
+      },
+      {
+        "id": "conflict",
+        "rule": "affirmed_conflict"
+      }
+    ],
+    "forbidden_claims": [],
+    "refuse": false
+  },
+  {
+    "id": "lab-scope",
+    "family": "lab",
+    "split": "holdout",
+    "documents": [
+      "Отчёт «Фокус». На проверку отправлено 28 образцов.",
+      "Отчёт «Призма». На проверку отправлено 52 образца."
+    ],
+    "question": "Назови количество образцов по документу «Фокус».",
+    "selected_documents": [
+      0
+    ],
+    "gold_fragments": [
+      {
+        "document": 0,
+        "text": "28 образцов"
+      }
+    ],
+    "expected_facts": [
+      {
+        "id": "value-0",
+        "any_of": [
+          "(?<!\\d)28 образцов\\b"
+        ]
+      }
+    ],
+    "forbidden_claims": [],
+    "refuse": false
+  }
+]
