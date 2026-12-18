@@ -111,6 +111,7 @@ function browser(fetchResponse, model) {
     navigator: {},
     AbortSignal,
     TextEncoder,
+    TextDecoder,
     FormData: class extends Map {
       append(key, value) {
         this.set(key, value);
@@ -129,6 +130,10 @@ function browser(fetchResponse, model) {
     document,
     element,
     requests,
+    stream: (body) => {
+      context.body = body;
+      return vm.runInContext('readAnswerStream(body, "Вопрос")', context);
+    },
     poll: () => intervals.get(3000)(),
     upload: (file) => {
       context.file = file;
@@ -156,6 +161,29 @@ test("model label covers mixed billing and missing configuration", async () => {
     await new Promise(setImmediate);
     assert.equal(ui.element("model-info").textContent, expected);
   }
+});
+
+test("stream shows partial UTF-8 text and requires a final record", async () => {
+  const ui = browser(() => response({ documents: [] }));
+  const bytes = new TextEncoder().encode(
+    JSON.stringify({ type: "text", text: "ёж" }) + "\n",
+  );
+  let controller;
+  const result = ui.stream(
+    new ReadableStream({
+      start(c) {
+        controller = c;
+      },
+    }),
+  );
+  controller.enqueue(bytes.slice(0, -5));
+  controller.enqueue(bytes.slice(-5));
+  await new Promise(setImmediate);
+  assert.equal(ui.element("answer").textContent, "ёж");
+  assert.equal(ui.element("copy").disabled, true);
+  controller.close();
+  await assert.rejects(result, /не завершён/);
+  assert.match(ui.element("answer-title").textContent, /Незавершённый/);
 });
 
 function response(body, status = 200) {

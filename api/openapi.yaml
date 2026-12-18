@@ -386,6 +386,10 @@
           "200": {
             "description": "Ответ и проверенные источники",
             "content": {
+              "application/x-ndjson": {
+                "schema": {"type": "string"},
+                "description": "При Accept: application/x-ndjson сервер передаёт проверенный ответ строками JSON с type=text и полем text. Последняя строка с type=done содержит sources и признак сохранения saved. Без неё ответ не завершён."
+              },
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Answer"

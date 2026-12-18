@@ -124,11 +124,31 @@ func (h *questionHandlers) ask(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Vary", "Accept")
+	streaming := r.Header.Get("Accept") == "application/x-ndjson"
+	if streaming {
+		if err := streamText(ctx, w, answer.Answer); err != nil {
+			return
+		}
+	}
+	saved := false
 	if h.history != nil {
 		if err := h.history.SaveAnswer(ctx, strings.TrimSpace(body.Question), body.DocumentIDs, answer); err != nil {
-			w.Header().Set("X-History-Saved", "false")
+			if !streaming {
+				w.Header().Set("X-History-Saved", "false")
+			}
 			h.logger.WarnContext(ctx, "history_save_failed")
+		} else {
+			saved = true
 		}
+	}
+	if streaming {
+		if ctx.Err() != nil {
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"type": "done", "sources": answer.Sources, "saved": saved})
+		return
 	}
 	writeJSON(w, http.StatusOK, answer)
 }

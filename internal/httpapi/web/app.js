@@ -40,7 +40,62 @@ function feedback(id, message, error = false) {
   $(id).textContent = message;
   $(id).classList.toggle("error", error);
 }
-async function request(url, options = {}) {
+async function readAnswerStream(body, question) {
+  let pending = "",
+    text = "",
+    done;
+  const reader = body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  try {
+    while (true) {
+      const part = await reader.read();
+      pending += decoder.decode(part.value, { stream: !part.done });
+      const lines = pending.split("\n");
+      pending = lines.pop();
+      for (const line of lines) {
+        const event = JSON.parse(line);
+        if (done) throw new Error();
+        if (
+          event.type === "text" &&
+          typeof event.text === "string" &&
+          event.text
+        ) {
+          if (!text) {
+            clearAnswer();
+            $("answer-title").textContent = question;
+            $("result").hidden = false;
+            $("empty-answer").hidden = true;
+            $("copy").disabled = true;
+            feedback("question-status", "Получаем ответ…");
+          }
+          text += event.text;
+          $("answer").textContent = text;
+        } else if (
+          event.type === "done" &&
+          Array.isArray(event.sources) &&
+          typeof event.saved === "boolean"
+        ) {
+          done = event;
+        } else throw new Error();
+      }
+      if (part.done) break;
+    }
+    if (pending || !done || !text) throw new Error();
+    return { answer: text, sources: done.sources, historyFailed: !done.saved };
+  } catch {
+    await reader.cancel().catch(() => {});
+    if (text)
+      $("answer-title").textContent = "Незавершённый ответ · " + question;
+    refreshHistory();
+    throw new Error(
+      "Передача прервалась. Ответ не завершён. Проверьте историю перед повторным запросом.",
+    );
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function request(url, options = {}, question) {
   let response;
   try {
     response = await fetch(url, {
@@ -63,6 +118,11 @@ async function request(url, options = {}) {
     );
   }
   if (response.status === 204) return null;
+  if (
+    question &&
+    response.headers?.get("Content-Type")?.startsWith("application/x-ndjson")
+  )
+    return readAnswerStream(response.body, question);
   const data = await response.json();
   if (response.headers?.get("X-History-Saved") === "false")
     data.historyFailed = true;
@@ -288,11 +348,18 @@ $("question-form").addEventListener("submit", async (e) => {
   feedback("question-status", "Ищем фрагменты и готовим ответ…");
   $("result").hidden = true;
   try {
-    const answer = await request("/api/v1/questions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, document_ids: ids }),
-    });
+    const answer = await request(
+      "/api/v1/questions",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/x-ndjson",
+        },
+        body: JSON.stringify({ question, document_ids: ids }),
+      },
+      question,
+    );
     showAnswer(question, answer, names);
     refreshHistory();
     feedback(
@@ -367,6 +434,7 @@ async function openSource(source, name) {
 }
 
 function showAnswer(question, answer, names) {
+  $("copy").disabled = false;
   $("answer-title").textContent = question;
   $("answer").textContent = answer.answer;
   $("sources").replaceChildren();
