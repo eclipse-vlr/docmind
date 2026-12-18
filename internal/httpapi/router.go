@@ -30,6 +30,15 @@ func NewHandler(ready func(context.Context) error, dbTimeout time.Duration, logg
 		metrics.ServeHTTP(w, r)
 	})
 	registerWorkspace(mux)
+	if questions != nil && questions.Retry != nil {
+		registerRetry(mux, questions.Retry, dbTimeout)
+	}
+	if questions != nil && questions.Sources != nil {
+		registerSource(mux, questions.Sources, dbTimeout)
+	}
+	if questions != nil && questions.History != nil {
+		registerHistory(mux, questions.History, dbTimeout)
+	}
 	if questions != nil && questions.Usage != nil {
 		mux.HandleFunc("GET /api/v1/usage", func(w http.ResponseWriter, r *http.Request) {
 			ctx, cancel := context.WithTimeout(r.Context(), dbTimeout)
@@ -60,7 +69,12 @@ func NewHandler(ready func(context.Context) error, dbTimeout time.Duration, logg
 			writeError(w, http.StatusServiceUnavailable, "not_ready", "Service is not ready")
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ready"})
+		w.Header().Set("Cache-Control", "no-store")
+		data := map[string]any{"status": "ready"}
+		if questions != nil && questions.Model != nil {
+			data["model"] = questions.Model
+		}
+		writeJSON(w, http.StatusOK, data)
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if questions != nil && questions.Service != nil && r.URL.Path == "/api/v1/questions" {

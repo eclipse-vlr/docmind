@@ -28,6 +28,23 @@ func main() {
 	}
 }
 
+func publicModel(chat llm.ChatProvider, embeddings llm.EmbeddingProvider) *httpapi.ModelInfo {
+	_, paidSearch := embeddings.(*llm.YandexEmbeddings)
+	info := &httpapi.ModelInfo{PaidSearch: paidSearch}
+	switch c := chat.(type) {
+	case llm.FakeChat:
+		info.Name = "Демо"
+	case *llm.OllamaChat:
+		info.Name = "Ollama · " + c.Model()
+	case *llm.YandexChat:
+		info.Name = "Яндекс · " + llm.YandexChatModel
+		info.PaidAnswer = true
+	default:
+		return nil
+	}
+	return info
+}
+
 func run() error {
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
@@ -93,7 +110,7 @@ func run() error {
 	defer func() { cancelCleanup(); <-cleanupDone }()
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           httpapi.NewHandler(db.SchemaReady, cfg.DBTimeout, logger, service, &httpapi.QuestionOptions{Service: questions, Timeout: questionTimeout, Usage: meter}),
+		Handler:           httpapi.NewHandler(db.SchemaReady, cfg.DBTimeout, logger, service, &httpapi.QuestionOptions{Service: questions, Timeout: questionTimeout, Usage: meter, History: db, Sources: db, Retry: db, Model: publicModel(chat, embeddings)}),
 		ReadHeaderTimeout: cfg.ReadHeaderTimeout,
 		ReadTimeout:       cfg.ReadTimeout,
 		WriteTimeout:      cfg.WriteTimeout,

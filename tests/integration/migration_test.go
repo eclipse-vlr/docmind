@@ -198,8 +198,12 @@ func legacyDocument(t *testing.T, f *fixture, text string) documents.Document {
 	if err := f.files.Save(ctx, id, []byte(text)); err != nil {
 		t.Fatal(err)
 	}
-	d, err := f.repo.Create(ctx, documents.Document{ID: id, OriginalName: "legacy.txt", MIMEType: "text/plain", SizeBytes: int64(len(text)), StorageKey: id})
-	if err != nil {
+	// Seed the historical schema without requiring columns introduced later.
+	d := documents.Document{ID: id, OriginalName: "legacy.txt", MIMEType: "text/plain", SizeBytes: int64(len(text)), StorageKey: id}
+	if _, err := f.pool.Exec(ctx, "INSERT INTO documents(id,original_name,mime_type,size_bytes,storage_key) VALUES ($1,$2,$3,$4,$5)", id, d.OriginalName, d.MIMEType, d.SizeBytes, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, "INSERT INTO ingestion_jobs(id,document_id) VALUES ($1,$2)", documents.NewID(), id); err != nil {
 		t.Fatal(err)
 	}
 	return d

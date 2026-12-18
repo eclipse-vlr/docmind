@@ -64,7 +64,7 @@ func (s *Store) ClaimJob(ctx context.Context, lease time.Duration, maxAttempts i
 	if err != nil {
 		return job, err
 	}
-	if _, err := tx.Exec(ctx, "UPDATE documents SET status='processing', embedding_model='', error_message='', updated_at=clock_timestamp() WHERE id=$1", job.DocumentID); err != nil {
+	if _, err := tx.Exec(ctx, "UPDATE documents SET status='processing', chunks_done=0,chunks_total=0, embedding_model='', error_message='', updated_at=clock_timestamp() WHERE id=$1", job.DocumentID); err != nil {
 		return job, err
 	}
 	if err := commit(ctx, tx); err != nil {
@@ -82,6 +82,13 @@ func (s *Store) LoadEmbedding(ctx context.Context, job ingestion.Job, hash strin
 	defer rollback(tx)
 	if err = s.lockJob(ctx, tx, job); err != nil {
 		return nil, err
+	}
+	// Count processed positions, including repeated chunks served from cache.
+	// The document and job are locked and fenced by lockJob above.
+	if job.ChunksTotal > 0 {
+		if _, err = tx.Exec(ctx, "UPDATE documents SET chunks_done=$2,chunks_total=$3 WHERE id=$1", job.DocumentID, job.ChunksDone, job.ChunksTotal); err != nil {
+			return nil, err
+		}
 	}
 	var raw []byte
 	err = tx.QueryRow(ctx, `SELECT embedding FROM embedding_checkpoints WHERE job_id=$1 AND index_generation=$2 AND model=$3 AND text_hash=$4`, job.ID, job.IndexGeneration, job.Model, hash).Scan(&raw)
@@ -187,7 +194,7 @@ func (s *Store) CompleteJob(ctx context.Context, job ingestion.Job, chunks []ing
 	if result.RowsAffected() != 1 {
 		return ingestion.ErrLeaseLost
 	}
-	if _, err := tx.Exec(ctx, "UPDATE documents SET status='ready', embedding_model=$2, error_message='', updated_at=clock_timestamp() WHERE id=$1", job.DocumentID, job.Model); err != nil {
+	if _, err := tx.Exec(ctx, "UPDATE documents SET status='ready', chunks_done=$3,chunks_total=$3, embedding_model=$2, error_message='', updated_at=clock_timestamp() WHERE id=$1", job.DocumentID, job.Model, len(chunks)); err != nil {
 		return err
 	}
 	return commit(ctx, tx)

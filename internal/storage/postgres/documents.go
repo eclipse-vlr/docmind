@@ -10,11 +10,11 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const documentColumns = "id::text, original_name, mime_type, size_bytes, storage_key, status, error_message, created_at, updated_at"
+const documentColumns = "id::text, original_name, mime_type, size_bytes, storage_key, status, error_message, created_at, updated_at, chunks_done, chunks_total"
 
 func scanDocument(row pgx.Row) (documents.Document, error) {
 	var d documents.Document
-	err := row.Scan(&d.ID, &d.OriginalName, &d.MIMEType, &d.SizeBytes, &d.StorageKey, &d.Status, &d.ErrorMessage, &d.CreatedAt, &d.UpdatedAt)
+	err := row.Scan(&d.ID, &d.OriginalName, &d.MIMEType, &d.SizeBytes, &d.StorageKey, &d.Status, &d.ErrorMessage, &d.CreatedAt, &d.UpdatedAt, &d.ChunksDone, &d.ChunksTotal)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return d, documents.ErrNotFound
 	}
@@ -96,6 +96,9 @@ func (s *Store) Delete(ctx context.Context, id string) (string, error) {
 		return "", err
 	}
 	if _, err := tx.Exec(ctx, "INSERT INTO file_deletions(storage_key) VALUES ($1)", key); err != nil {
+		return "", err
+	}
+	if _, err := tx.Exec(ctx, "DELETE FROM question_history WHERE document_ids @> ARRAY[$1::uuid]", id); err != nil {
 		return "", err
 	}
 	if _, err := tx.Exec(ctx, "DELETE FROM documents WHERE id=$1", id); err != nil {

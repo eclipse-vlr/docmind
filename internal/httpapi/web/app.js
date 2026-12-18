@@ -8,7 +8,8 @@ const state = {
   hasMore: false,
   loading: null,
   reloadRequested: false,
-  asking: false,
+  activeQuestion: null,
+  answerIds: [],
   uploading: false,
 };
 const statuses = {
@@ -18,6 +19,9 @@ const statuses = {
   failed: "Ошибка обработки",
 };
 const errors = {
+  not_failed: "Состояние документа изменилось. Обновите список.",
+  retry_unavailable: "Не удалось поставить документ в очередь.",
+  source_missing: "Файл удалён или индекс изменился. Эта ссылка устарела.",
   budget_exceeded:
     "Недостаточно дневного бюджета для нового запроса. Следующий день учёта начинается в 00:00 UTC.",
   accounting_unavailable:
@@ -39,12 +43,73 @@ function feedback(id, message, error = false) {
   $(id).textContent = message;
   $(id).classList.toggle("error", error);
 }
-async function request(url, options = {}) {
+async function readAnswerStream(body, question, signal) {
+  let pending = "",
+    text = "",
+    done;
+  const reader = body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  try {
+    while (true) {
+      const part = await reader.read();
+      signal?.throwIfAborted();
+      pending += decoder.decode(part.value, { stream: !part.done });
+      const lines = pending.split("\n");
+      pending = lines.pop();
+      for (const line of lines) {
+        const event = JSON.parse(line);
+        if (done) throw new Error();
+        if (
+          event.type === "text" &&
+          typeof event.text === "string" &&
+          event.text
+        ) {
+          if (!text) {
+            $("answer-title").textContent = question;
+            $("result").hidden = false;
+            $("empty-answer").hidden = true;
+            $("copy").disabled = true;
+            feedback("question-status", "Получаем ответ…");
+          }
+          text += event.text;
+          $("answer").textContent = text;
+        } else if (
+          event.type === "done" &&
+          Array.isArray(event.sources) &&
+          typeof event.saved === "boolean"
+        ) {
+          done = event;
+        } else throw new Error();
+      }
+      if (part.done) break;
+    }
+    if (pending || !done || !text) throw new Error();
+    return { answer: text, sources: done.sources, historyFailed: !done.saved };
+  } catch {
+    await reader.cancel().catch(() => {});
+    signal?.throwIfAborted();
+    if (text)
+      $("answer-title").textContent = "Незавершённый ответ · " + question;
+    refreshHistory();
+    throw new Error(
+      "Передача прервалась. Ответ не завершён. Проверьте историю перед повторным запросом.",
+    );
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function request(url, options = {}, question) {
   let response;
   try {
+    const timeout = AbortSignal.timeout(
+      url === "/api/v1/questions" ? 200000 : 35000,
+    );
     response = await fetch(url, {
       ...options,
-      signal: AbortSignal.timeout(url === "/api/v1/questions" ? 200000 : 35000),
+      signal: options.signal
+        ? AbortSignal.any([timeout, options.signal])
+        : timeout,
     });
   } catch {
     throw new Error(
@@ -61,7 +126,16 @@ async function request(url, options = {}) {
         `Запрос не выполнен (${response.status}). Попробуйте ещё раз.`,
     );
   }
-  return response.status === 204 ? null : response.json();
+  if (response.status === 204) return null;
+  if (
+    question &&
+    response.headers?.get("Content-Type")?.startsWith("application/x-ndjson")
+  )
+    return readAnswerStream(response.body, question, options.signal);
+  const data = await response.json();
+  if (response.headers?.get("X-History-Saved") === "false")
+    data.historyFailed = true;
+  return data;
 }
 function updateSelection() {
   const count = state.selected.size
@@ -80,8 +154,29 @@ function updateSelection() {
     });
   $("selected-documents").replaceChildren(...selected);
   $("ask").disabled =
-    state.asking || !state.selected.size || !$("question").value.trim();
+    !!state.activeQuestion || !state.selected.size || !$("question").value.trim();
 }
+function documentStage(doc) {
+  if (doc.status === "processing") {
+    if (!doc.chunks_total) return "Чтение и разбор текста";
+    const done = doc.chunks_done || 0;
+    return (
+      "Индексация · " +
+      done +
+      " из " +
+      doc.chunks_total +
+      " (" +
+      Math.floor((100 * done) / doc.chunks_total) +
+      "%)"
+    );
+  }
+  if (doc.status === "queued" && doc.error_message)
+    return doc.error_message.startsWith("Достигнут дневной лимит AI.")
+      ? "Ожидание бюджета"
+      : "Повтор в очереди";
+  return statuses[doc.status] || doc.status;
+}
+
 function renderDocuments() {
   const container = $("documents");
   const visible = new Set(state.documents.map((doc) => doc.id));
@@ -109,11 +204,16 @@ function renderDocuments() {
     const input = row.querySelector("input");
     row.querySelector("strong").textContent = doc.original_name;
     row.querySelector("small").textContent =
-      `${doc.status === "queued" && doc.error_message?.startsWith("Достигнут дневной лимит AI.") ? "Ожидание бюджета" : statuses[doc.status] || doc.status} · ${Math.max(1, Math.round(doc.size_bytes / 1024))} КБ`;
+      `${documentStage(doc)} · ${Math.max(1, Math.round(doc.size_bytes / 1024))} КБ`;
     row.querySelector(".file-icon").textContent =
       doc.mime_type === "application/pdf" ? "PDF" : "TXT";
     input.checked = state.selected.has(doc.id);
     input.disabled = doc.status !== "ready";
+    const issue = row.querySelector(".issue");
+    issue.hidden = !doc.error_message && doc.status !== "failed";
+    issue.querySelector("span").textContent =
+      doc.error_message || "Не удалось обработать документ.";
+    issue.querySelector("button").hidden = doc.status !== "failed";
     row.title =
       doc.status === "failed"
         ? doc.error_message || "Документ не удалось обработать"
@@ -140,14 +240,46 @@ function createDocumentRow(doc) {
     else state.selected.delete(doc.id);
     updateSelection();
   });
+  const issue = document.createElement("div");
+  issue.className = "issue";
+  const retry = document.createElement("button");
+  retry.className = "text-button";
+  retry.textContent = "Повторить обработку";
+  retry.setAttribute("aria-label", "Повторить обработку " + doc.original_name);
+  retry.addEventListener("click", async () => {
+    retry.disabled = true;
+    try {
+      await request("/api/v1/documents/" + doc.id + "/retry", {
+        method: "POST",
+      });
+      feedback("upload-status", "Документ снова в очереди.");
+    } catch (e) {
+      feedback("upload-status", e.message, true);
+    } finally {
+      await loadDocuments();
+      retry.disabled = false;
+    }
+  });
+  issue.append(document.createElement("span"), retry);
+  row.append(issue);
   const del = row.querySelector(".delete");
   del.setAttribute("aria-label", `Удалить ${doc.original_name}`);
   del.addEventListener("click", async () => {
-    if (!confirm(`Удалить «${doc.original_name}» и его индекс?`)) return;
+    if (!confirm(`Удалить «${doc.original_name}» и связанные с ним диалоги?`))
+      return;
     del.disabled = true;
     try {
       await request(`/api/v1/documents/${doc.id}`, { method: "DELETE" });
       state.selected.delete(doc.id);
+      // Use the submitted selection, which can differ from the checkboxes.
+      const active = state.activeQuestion;
+      if (active?.ids.includes(doc.id)) {
+        state.activeQuestion = null;
+        active.controller.abort();
+      }
+      if (state.answerIds.includes(doc.id)) clearAnswer();
+      updateSelection();
+      refreshHistory();
       await loadDocuments();
       feedback("upload-status", "Документ удалён.");
     } catch (e) {
@@ -263,7 +395,7 @@ $("question").addEventListener("keydown", (e) => {
 });
 $("question-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  if (state.asking || !state.selected.size) return;
+  if (state.activeQuestion || !state.selected.size) return;
   const question = $("question").value.trim();
   if (!question || new TextEncoder().encode(question).length > 4000) {
     feedback(
@@ -275,47 +407,222 @@ $("question-form").addEventListener("submit", async (e) => {
   }
   const ids = [...state.selected],
     names = new Map(state.documents.map((d) => [d.id, d.original_name]));
-  state.asking = true;
+  const active = { ids, controller: new AbortController() };
+  state.activeQuestion = active;
+  clearAnswer();
+  state.answerIds = ids;
   updateSelection();
   feedback("question-status", "Ищем фрагменты и готовим ответ…");
-  $("result").hidden = true;
   try {
-    const answer = await request("/api/v1/questions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, document_ids: ids }),
-    });
-    $("answer-title").textContent = question;
-    $("answer").textContent = answer.answer;
-    $("sources").replaceChildren();
-    $("source-count").textContent = `${answer.sources.length} фрагм.`;
-    for (const [index, source] of answer.sources.entries()) {
-      const details = document.createElement("details"),
-        summary = document.createElement("summary"),
-        quote = document.createElement("blockquote");
-      details.className = "source";
-      details.open = true;
-      summary.textContent = `${index + 1}. ${names.get(source.document_id) || source.document_id}${source.page ? ` · стр. ${source.page}` : ""}`;
-      quote.textContent = source.snippet;
-      details.append(summary, quote);
-      $("sources").append(details);
-    }
-    if (!answer.sources.length) {
-      const p = document.createElement("p");
-      p.className = "muted";
-      p.textContent = "Подходящих источников для ответа нет.";
-      $("sources").append(p);
-    }
-    $("result").hidden = false;
-    $("empty-answer").hidden = true;
-    feedback("question-status", "Ответ готов.");
+    const answer = await request(
+      "/api/v1/questions",
+      {
+        method: "POST",
+        signal: active.controller.signal,
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/x-ndjson",
+        },
+        body: JSON.stringify({ question, document_ids: ids }),
+      },
+      question,
+    );
+    if (state.activeQuestion !== active) return;
+    showAnswer(question, answer, names);
+    refreshHistory();
+    feedback(
+      "question-status",
+      answer.historyFailed
+        ? "Ответ готов, но в историю его сохранить не удалось."
+        : "Ответ готов.",
+      !!answer.historyFailed,
+    );
   } catch (e) {
-    feedback("question-status", e.message, true);
+    if (state.activeQuestion === active)
+      feedback("question-status", e.message, true);
   } finally {
-    state.asking = false;
-    updateSelection();
+    if (state.activeQuestion === active) {
+      state.activeQuestion = null;
+      updateSelection();
+    }
   }
 });
+
+function clearAnswer() {
+  state.answerIds = [];
+  $("result").hidden = true;
+  $("empty-answer").hidden = false;
+  $("answer-title").textContent = "";
+  $("answer").textContent = "";
+  $("source-count").textContent = "";
+  $("copy").disabled = true;
+  $("sources").replaceChildren();
+  feedback("question-status", "");
+}
+
+let readerVersion = 0;
+$("reader").addEventListener("close", () => {
+  readerVersion++;
+  $("reader-body").replaceChildren();
+});
+async function openSource(source, name) {
+  const version = ++readerVersion;
+  const body = $("reader-body");
+  $("reader-title").textContent = name || source.document_id;
+  body.textContent = "Загружаем текст…";
+  $("reader").showModal();
+  try {
+    const parts = await request(
+      "/api/v1/documents/" + source.document_id + "/sources/" + source.chunk_id,
+    );
+    if (version !== readerVersion) return;
+    const fragment = document.createDocumentFragment();
+    let target;
+    for (const [index, part] of parts.entries()) {
+      const label = document.createElement("small");
+      label.textContent =
+        (part.page ? "Страница " + part.page + " · " : "") +
+        "Фрагмент " +
+        (index + 1) +
+        " из " +
+        parts.length;
+      const text = document.createElement("p");
+      if (
+        part.chunk_id === source.chunk_id &&
+        part.document_id === source.document_id &&
+        part.snippet === source.snippet
+      ) {
+        target = document.createElement("mark");
+        target.textContent = part.snippet;
+        text.append(target);
+      } else text.textContent = part.snippet;
+      fragment.append(label, text);
+    }
+    if (!target) throw new Error(errors.source_missing);
+    body.replaceChildren(fragment);
+    const box = target.getBoundingClientRect();
+    body.scrollTop += box.top - body.getBoundingClientRect().top - 50;
+  } catch (error) {
+    if (version === readerVersion) body.textContent = error.message;
+  }
+}
+
+function showAnswer(question, answer, names) {
+  $("copy").disabled = false;
+  $("answer-title").textContent = question;
+  $("answer").textContent = answer.answer;
+  $("sources").replaceChildren();
+  $("source-count").textContent = `${answer.sources.length} фрагм.`;
+  for (const [index, source] of answer.sources.entries()) {
+    const details = document.createElement("details"),
+      summary = document.createElement("summary"),
+      quote = document.createElement("blockquote");
+    details.className = "source";
+    details.open = true;
+    summary.textContent = `${index + 1}. ${names.get(source.document_id) || source.document_id}${source.page ? ` · стр. ${source.page}` : ""}`;
+    quote.textContent = source.snippet;
+    const view = document.createElement("button");
+    view.className = "text-button";
+    view.textContent = "Открыть в документе";
+    view.addEventListener("click", () =>
+      openSource(source, names.get(source.document_id)),
+    );
+    details.append(summary, quote, view);
+    $("sources").append(details);
+  }
+  if (!answer.sources.length) {
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = "Подходящих источников для ответа нет.";
+    $("sources").append(p);
+  }
+  $("result").hidden = false;
+  $("empty-answer").hidden = true;
+}
+
+let historyVersion = 0;
+let historyCursor = "";
+function refreshHistory() {
+  historyVersion++;
+  $("history-list").replaceChildren();
+  $("history-more").hidden = true;
+  if ($("history").open) loadHistory();
+}
+async function loadHistory(before = "") {
+  const version = ++historyVersion;
+  const more = $("history-more");
+  more.disabled = true;
+  feedback("history-status", "Загружаем…");
+  try {
+    const rows = await request(
+      "/api/v1/history" + (before ? "?before=" + before : ""),
+    );
+    if (version !== historyVersion) return;
+    feedback(
+      "history-status",
+      rows.length || before ? "" : "Сохранённых диалогов пока нет.",
+    );
+    for (const entry of rows) {
+      const row = document.createElement("div");
+      row.className = "history-row";
+      const open = document.createElement("button");
+      open.className = "history-open";
+      open.textContent = entry.question;
+      const meta = document.createElement("small");
+      meta.textContent =
+        new Date(entry.created_at).toLocaleString("ru-RU") +
+        " · " +
+        Object.values(entry.documents).join(", ");
+      open.append(meta);
+      open.addEventListener("click", () => {
+        if (state.activeQuestion) return;
+        state.answerIds = Object.keys(entry.documents);
+        showAnswer(
+          entry.question,
+          entry.result,
+          new Map(Object.entries(entry.documents)),
+        );
+        feedback("question-status", "Ответ из истории");
+        $("answer-title").tabIndex = -1;
+        $("answer-title").focus();
+      });
+      const remove = document.createElement("button");
+      remove.className = "text-button";
+      remove.textContent = "Удалить";
+      remove.setAttribute(
+        "aria-label",
+        "Удалить диалог «" + entry.question + "»",
+      );
+      remove.addEventListener("click", async () => {
+        if (!confirm("Удалить диалог из истории?")) return;
+        remove.disabled = true;
+        try {
+          await request("/api/v1/history/" + entry.id, { method: "DELETE" });
+          if (!state.activeQuestion) clearAnswer();
+          refreshHistory();
+        } catch {
+          remove.disabled = false;
+          feedback("history-status", "Не удалось удалить диалог.", true);
+        }
+      });
+      row.append(open, remove);
+      $("history-list").append(row);
+    }
+    historyCursor = rows.at(-1)?.id || "";
+    more.hidden = rows.length < 20;
+  } catch {
+    if (version === historyVersion)
+      feedback(
+        "history-status",
+        "История недоступна. Откройте её ещё раз.",
+        true,
+      );
+  } finally {
+    if (version === historyVersion) more.disabled = false;
+  }
+}
+$("history").addEventListener("toggle", refreshHistory);
+$("history-more").addEventListener("click", () => loadHistory(historyCursor));
 $("copy").addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText($("answer").textContent);
@@ -330,10 +637,21 @@ $("copy").addEventListener("click", async () => {
 });
 async function connection() {
   try {
-    await request("/readyz");
+    const { model } = await request("/readyz");
+    const paid = [];
+    if (model?.paid_search) paid.push("поиск");
+    if (model?.paid_answer) paid.push("ответ");
+    $("model-info").textContent =
+      model?.name &&
+      typeof model.paid_search === "boolean" &&
+      typeof model.paid_answer === "boolean"
+        ? model.name +
+          (paid.length ? " · Платно: " + paid.join(" и ") : " · Бесплатно")
+        : "Условия оплаты неизвестны";
     $("connection").textContent = "Сервис готов";
     $("connection").classList.add("online");
   } catch {
+    $("model-info").textContent = "Условия оплаты неизвестны";
     $("connection").textContent = "Нет связи с БД";
     $("connection").classList.remove("online");
   }

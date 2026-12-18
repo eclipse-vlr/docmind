@@ -324,6 +324,76 @@
         "operationId": "deleteDocument"
       }
     },
+    "/api/v1/documents/{id}/retry": {
+      "post": {
+        "summary": "Повторить обработку после ошибки",
+        "parameters": [
+          {"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}
+        ],
+        "responses": {
+          "204": {"description":"Документ снова в очереди"},
+          "400": {"description":"Некорректный идентификатор"},
+          "404": {"description":"Документ не найден"},
+          "409": {"description":"Повтор доступен только после ошибки"},
+          "503": {"description":"Очередь недоступна"}
+        }
+      }
+    },
+    "/api/v1/documents/{id}/sources/{chunk}": {
+      "get": {
+        "summary": "Текст документа по порядку фрагментов для просмотра цитаты",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}},
+          {"name": "chunk", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        ],
+        "responses": {
+          "200": {"description": "Фрагменты документа", "content": {"application/json": {"schema": {
+            "type": "array", "items": {"$ref": "#/components/schemas/Source"}
+          }}}},
+          "400": {"description": "Некорректный идентификатор"},
+          "404": {"description": "Цитата больше недоступна"},
+          "503": {"description": "Ошибка чтения"}
+        }
+      }
+    },
+    "/api/v1/history": {
+      "get": {
+        "summary": "Последние 20 диалогов до указанного идентификатора",
+        "parameters": [
+          {"name": "before", "in": "query", "schema": {"type": "string", "pattern": "^[1-9][0-9]*$"}}
+        ],
+        "responses": {
+          "200": {"description": "Диалоги от новых к старым", "content": {"application/json": {"schema": {
+            "type": "array", "items": {
+              "type": "object",
+              "required": ["id", "created_at", "question", "documents", "result"],
+              "properties": {
+                "id": {"type": "string"},
+                "created_at": {"type": "string", "format": "date-time"},
+                "question": {"type": "string"},
+                "documents": {"type": "object", "additionalProperties": {"type": "string"}},
+                "result": {"$ref": "#/components/schemas/Answer"}
+              }
+            }
+          }}}},
+          "400": {"description": "Некорректный идентификатор"},
+          "503": {"description": "История недоступна"}
+        }
+      }
+    },
+    "/api/v1/history/{id}": {
+      "delete": {
+        "summary": "Удалить диалог",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[1-9][0-9]*$"}}
+        ],
+        "responses": {
+          "204": {"description": "Диалог удалён или отсутствует"},
+          "400": {"description": "Некорректный идентификатор"},
+          "503": {"description": "История недоступна"}
+        }
+      }
+    },
     "/api/v1/questions": {
       "post": {
         "summary": "Ответить по выбранным документам",
@@ -331,6 +401,10 @@
           "200": {
             "description": "Ответ и проверенные источники",
             "content": {
+              "application/x-ndjson": {
+                "schema": {"type": "string"},
+                "description": "При Accept: application/x-ndjson сервер передаёт проверенный ответ строками JSON с type=text и полем text. Последняя строка с type=done содержит sources и признак сохранения saved. Без неё ответ не завершён."
+              },
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Answer"
@@ -548,6 +622,15 @@
               "ok",
               "ready"
             ]
+          },
+          "model": {
+            "type": "object",
+            "required": ["name", "paid_answer", "paid_search"],
+            "properties": {
+              "name": {"type": "string"},
+              "paid_answer": {"type": "boolean"},
+              "paid_search": {"type": "boolean"}
+            }
           }
         }
       },
@@ -606,6 +689,8 @@
               "failed"
             ]
           },
+          "chunks_done": {"type":"integer","minimum":0},
+          "chunks_total": {"type":"integer","minimum":0},
           "error_message": {
             "type": "string"
           },

@@ -21,6 +21,9 @@ type ollama struct {
 }
 
 type OllamaChat struct{ *ollama }
+
+func (p *OllamaChat) Model() string { return p.model }
+
 type OllamaEmbeddings struct {
 	*ollama
 	space string

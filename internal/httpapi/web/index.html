@@ -71,9 +71,17 @@
             aria-label="Обновить документы"
             title="Обновить документы"
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              aria-hidden="true"
+            >
               <path d="M20 7v5h-5M4 17v-5h5" />
-              <path d="M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3A7 7 0 0 0 17.9 17" />
+              <path
+                d="M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3A7 7 0 0 0 17.9 17"
+              />
             </svg>
           </button>
         </div>
@@ -98,9 +106,7 @@
             К вопросу <span aria-hidden="true">↓</span>
           </button>
         </div>
-        <p class="library-note">
-          Файлы хранятся локально на сервере.
-        </p>
+        <p class="library-note">Файлы хранятся локально на сервере.</p>
       </aside>
       <section class="desk" aria-labelledby="desk-title">
         <div class="desk-intro">
@@ -109,26 +115,27 @@
             Спросите у своих<br class="wide-only" />
             документов
           </h2>
-          <p>
-            Задайте вопрос по выбранным файлам. Проверьте ответ по цитатам.
-          </p>
+          <p>Задайте вопрос по выбранным файлам. Проверьте ответ по цитатам.</p>
         </div>
         <div class="question-card">
           <div class="question-meta">
             <label for="question">Что хотите узнать?</label
-            ><span id="selection-count" role="status">Документы не выбраны</span>
+            ><span id="selection-count" role="status"
+              >Документы не выбраны</span
+            >
           </div>
           <details id="selection-details" class="selection-details" hidden>
             <summary>Выбранные документы</summary>
             <ul id="selected-documents"></ul>
           </details>
+          <div id="model-info" role="status">Проверяем режим оплаты…</div>
           <form id="question-form">
             <textarea
               id="question"
               rows="3"
               placeholder="Например: какие ограничения описаны в документе?"
               required
-              aria-describedby="question-help"
+              aria-describedby="model-info question-help"
             ></textarea>
             <div class="composer-bottom">
               <span id="question-help"
@@ -173,6 +180,14 @@
             </p>
           </div>
         </div>
+        <details id="history" class="history-panel">
+          <summary>История диалогов</summary>
+          <p id="history-status" class="feedback" role="status"></p>
+          <div id="history-list"></div>
+          <button id="history-more" class="text-button" hidden>
+            Показать ещё
+          </button>
+        </details>
         <section
           class="usage-panel"
           id="usage-panel"
@@ -237,5 +252,14 @@
         </button>
       </article></template
     >
+    <dialog id="reader" aria-labelledby="reader-title">
+      <header>
+        <strong id="reader-title"></strong>
+        <form method="dialog">
+          <button class="text-button" autofocus>Закрыть</button>
+        </form>
+      </header>
+      <div id="reader-body" tabindex="0"></div>
+    </dialog>
   </body>
 </html>

@@ -30,7 +30,17 @@ type QuestionService interface {
 	Ask(context.Context, string, []string) (rag.Answer, error)
 }
 
+type ModelInfo struct {
+	Name       string `json:"name"`
+	PaidAnswer bool   `json:"paid_answer"`
+	PaidSearch bool   `json:"paid_search"`
+}
+
 type QuestionOptions struct {
+	Retry   RetryStore
+	Sources SourceReader
+	History HistoryStore
+	Model   *ModelInfo
 	Service QuestionService
 	Timeout time.Duration
 	Usage   interface {
@@ -39,6 +49,7 @@ type QuestionOptions struct {
 }
 
 type questionHandlers struct {
+	history HistoryStore
 	service QuestionService
 	timeout time.Duration
 	logger  *slog.Logger
@@ -46,7 +57,7 @@ type questionHandlers struct {
 }
 
 func registerQuestions(mux *http.ServeMux, options *QuestionOptions, logger *slog.Logger) {
-	h := &questionHandlers{service: options.Service, timeout: options.Timeout, logger: logger, slots: make(chan struct{}, 2)}
+	h := &questionHandlers{history: options.History, service: options.Service, timeout: options.Timeout, logger: logger, slots: make(chan struct{}, 2)}
 	mux.HandleFunc("POST /api/v1/questions", h.ask)
 }
 
@@ -112,6 +123,32 @@ func (h *questionHandlers) ask(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		h.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Vary", "Accept")
+	streaming := r.Header.Get("Accept") == "application/x-ndjson"
+	if streaming {
+		if err := streamText(ctx, w, answer.Answer); err != nil {
+			return
+		}
+	}
+	saved := false
+	if h.history != nil {
+		if err := h.history.SaveAnswer(ctx, strings.TrimSpace(body.Question), body.DocumentIDs, answer); err != nil {
+			if !streaming {
+				w.Header().Set("X-History-Saved", "false")
+			}
+			h.logger.WarnContext(ctx, "history_save_failed")
+		} else {
+			saved = true
+		}
+	}
+	if streaming {
+		if ctx.Err() != nil {
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"type": "done", "sources": answer.Sources, "saved": saved})
 		return
 	}
 	writeJSON(w, http.StatusOK, answer)

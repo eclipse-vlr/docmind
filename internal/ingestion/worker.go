@@ -139,6 +139,7 @@ func (w *Worker) embedResumable(ctx context.Context, job Job, chunks []Chunk) (r
 		}
 		hash := fmt.Sprintf("%x", sha256.Sum256([]byte("chunk-v1\x00"+chunks[i].Text)))
 		dbCtx, cancel := context.WithTimeout(ctx, w.settings.DBTimeout)
+		job.ChunksDone, job.ChunksTotal = i, len(chunks)
 		vector, err := w.repo.LoadEmbedding(dbCtx, job, hash)
 		cancel()
 		if err != nil {

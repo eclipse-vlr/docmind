@@ -13,7 +13,7 @@ const script = fs.readFileSync(
 
 // Model only the DOM operations used by the workspace. Removing a focused
 // element drops focus, so replacing rows cannot accidentally pass focus tests.
-function browser(fetchResponse) {
+function browser(fetchResponse, model) {
   const document = { hidden: false, activeElement: null };
   class Element {
     constructor(tag = "div", className = "") {
@@ -109,8 +109,10 @@ function browser(fetchResponse) {
   const context = vm.createContext({
     document,
     navigator: {},
+    AbortController,
     AbortSignal,
     TextEncoder,
+    TextDecoder,
     FormData: class extends Map {
       append(key, value) {
         this.set(key, value);
@@ -119,7 +121,7 @@ function browser(fetchResponse) {
     confirm: () => true,
     setInterval: (fn, ms) => intervals.set(ms, fn),
     fetch: async (url, options) => {
-      if (url === "/readyz") return response({ status: "ready" });
+      if (url === "/readyz") return response({ status: "ready", model });
       requests.push({ url, options });
       return fetchResponse(url, options);
     },
@@ -129,6 +131,10 @@ function browser(fetchResponse) {
     document,
     element,
     requests,
+    stream: (body) => {
+      context.body = body;
+      return vm.runInContext('readAnswerStream(body, "Вопрос")', context);
+    },
     poll: () => intervals.get(3000)(),
     upload: (file) => {
       context.file = file;
@@ -139,6 +145,47 @@ function browser(fetchResponse) {
       element("documents").children.filter((e) => e.tagName === "article"),
   };
 }
+
+test("model label covers mixed billing and missing configuration", async () => {
+  for (const [paid_search, paid_answer, expected] of [
+    [undefined, undefined, "Условия оплаты неизвестны"],
+    [false, false, "AI · Бесплатно"],
+    [true, false, "AI · Платно: поиск"],
+    [false, true, "AI · Платно: ответ"],
+    [true, true, "AI · Платно: поиск и ответ"],
+  ]) {
+    const ui = browser(() => response({ documents: [] }), {
+      name: "AI",
+      paid_search,
+      paid_answer,
+    });
+    await new Promise(setImmediate);
+    assert.equal(ui.element("model-info").textContent, expected);
+  }
+});
+
+test("stream shows partial UTF-8 text and requires a final record", async () => {
+  const ui = browser(() => response({ documents: [] }));
+  const bytes = new TextEncoder().encode(
+    JSON.stringify({ type: "text", text: "ёж" }) + "\n",
+  );
+  let controller;
+  const result = ui.stream(
+    new ReadableStream({
+      start(c) {
+        controller = c;
+      },
+    }),
+  );
+  controller.enqueue(bytes.slice(0, -5));
+  controller.enqueue(bytes.slice(-5));
+  await new Promise(setImmediate);
+  assert.equal(ui.element("answer").textContent, "ёж");
+  assert.equal(ui.element("copy").disabled, true);
+  controller.close();
+  await assert.rejects(result, /не завершён/);
+  assert.match(ui.element("answer-title").textContent, /Незавершённый/);
+});
 
 function response(body, status = 200) {
   return { ok: status < 400, status, json: async () => body };
@@ -261,6 +308,32 @@ test("delete refresh is retained while a stale GET is running", async () => {
   assert.equal(gets, 3);
 });
 
+test("progress reflects completed chunks and retry only appears on failure", async () => {
+  let doc = documentRecord("id", "processing");
+  const ui = browser((url, options) => {
+    if (options.method === "POST") {
+      assert.equal(url, "/api/v1/documents/id/retry");
+      doc = documentRecord("id", "queued");
+      return response(null, 204);
+    }
+    return page(url, [doc]);
+  });
+  await until(() => ui.rows().length);
+  const row = ui.rows()[0];
+  assert.doesNotMatch(row.querySelector("small").textContent, /%/);
+  Object.assign(doc, { chunks_total: 3, chunks_done: 1 });
+  await ui.refresh();
+  assert.match(row.querySelector("small").textContent, /1 из 3 \(33%\)/);
+  doc = { ...doc, status: "failed", error_message: "Ошибка чтения" };
+  await ui.refresh();
+  const issue = row.querySelector(".issue");
+  assert.equal(issue.hidden, false);
+  assert.equal(issue.querySelector("span").textContent, doc.error_message);
+  await issue.querySelector("button").emit("click");
+  assert.equal(issue.hidden, true);
+  assert.match(row.querySelector("small").textContent, /В очереди/);
+});
+
 test("polling updates pending documents while preserving checkbox focus and selection", async () => {
   let documents = [
     documentRecord("chosen"),
@@ -335,4 +408,147 @@ test("a queued refresh still runs when the previous GET fails", async () => {
   assert.equal(ui.rows().length, 1);
   assert.equal(ui.rows()[0].querySelector("strong").textContent, "retry.txt");
   assert.equal(ui.element("refresh").disabled, false);
+});
+
+async function questionBrowser(removeStatus = 204) {
+  const documents = [documentRecord("a"), documentRecord("b")];
+  const questions = [];
+  const ui = browser((url, options) => {
+    if (url === "/api/v1/questions") {
+      const pending = deferred();
+      questions.push({ ...pending, signal: options.signal });
+      return pending.promise;
+    }
+    if (options.method === "DELETE") {
+      if (removeStatus === 204) documents.shift();
+      return response(null, removeStatus);
+    }
+    return page(url, documents);
+  });
+  await until(() => ui.rows().length === 2);
+  function select(index, checked) {
+    const input = ui.rows()[index].querySelector("input");
+    input.checked = checked;
+    input.emit("change");
+  }
+  select(0, true);
+  return {
+    ...ui,
+    questions,
+    select,
+    ask(text) {
+      ui.element("question").value = text;
+      return ui.element("question-form").emit("submit", { preventDefault() {} });
+    },
+    remove: () => ui.rows()[0].querySelector(".delete").emit("click"),
+  };
+}
+
+function answerResponse(id) {
+  return response({
+    answer: "Ответ " + id,
+    sources: [{ document_id: id, snippet: "Цитата " + id }],
+  });
+}
+
+test("deleting a submitted document discards late JSON despite selection changes", async () => {
+  const ui = await questionBrowser();
+  const pending = ui.ask("Первый");
+  ui.select(0, false);
+  ui.select(1, true);
+  await ui.remove();
+  // The transport deliberately ignores abort.
+  ui.questions[0].resolve(answerResponse("a"));
+  await pending;
+  assert.equal(ui.element("answer").textContent, "");
+  assert.equal(ui.element("sources").children.length, 0);
+  assert.equal(ui.element("result").hidden, true);
+  assert.equal(ui.element("question-status").textContent, "");
+  assert.equal(ui.questions[0].signal.aborted, true);
+  assert.equal(ui.element("ask").disabled, false);
+});
+
+test("late stream chunks cannot overwrite a new question after deletion", async () => {
+  const ui = await questionBrowser();
+  ui.select(1, true);
+  const pending = ui.ask("Первый");
+  let stream;
+  ui.questions[0].resolve({
+    ...response(null),
+    headers: { get: () => "application/x-ndjson" },
+    body: new ReadableStream({ start(c) { stream = c; } }),
+  });
+  const send = (event) =>
+    stream.enqueue(new TextEncoder().encode(JSON.stringify(event) + "\n"));
+  send({ type: "text", text: "Часть" });
+  await until(() => ui.element("answer").textContent === "Часть");
+  await ui.remove();
+  assert.equal(ui.element("answer").textContent, "");
+  assert.equal(ui.questions[0].signal.aborted, true);
+  const next = ui.ask("Второй");
+  const status = ui.element("question-status").textContent;
+  send({ type: "text", text: " лишняя" });
+  stream.close();
+  await pending;
+  assert.equal(ui.element("answer-title").textContent, "");
+  assert.equal(ui.element("answer").textContent, "");
+  assert.equal(ui.element("question-status").textContent, status);
+  assert.equal(ui.element("ask").disabled, true);
+  ui.questions[1].resolve(answerResponse("b"));
+  await next;
+  assert.equal(ui.element("answer").textContent, "Ответ b");
+  assert.equal(ui.element("sources").children.length, 1);
+});
+
+test("failed or unrelated deletion does not cancel the question", async () => {
+  for (const status of [500, 204]) {
+    const ui = await questionBrowser(status);
+    if (status === 204) {
+      ui.select(0, false);
+      ui.select(1, true);
+    }
+    const pending = ui.ask("Вопрос");
+    const message = ui.element("question-status").textContent;
+    await ui.remove();
+    assert.equal(ui.questions[0].signal.aborted, false);
+    assert.equal(ui.element("question-status").textContent, message);
+    ui.questions[0].resolve(answerResponse(status === 204 ? "b" : "a"));
+    await pending;
+    assert.equal(ui.element("result").hidden, false);
+  }
+});
+
+test("a cancelled request cannot replace a newer answer or report a late error", async () => {
+  for (const fail of [false, true]) {
+    const ui = await questionBrowser();
+    const first = ui.ask("Первый");
+    ui.select(1, true);
+    await ui.remove();
+    const second = ui.ask("Второй");
+    ui.questions[1].resolve(answerResponse("b"));
+    await second;
+    if (fail) ui.questions[0].reject(new Error("late failure"));
+    else ui.questions[0].resolve(answerResponse("a"));
+    await first;
+    assert.equal(ui.element("answer-title").textContent, "Второй");
+    assert.equal(ui.element("answer").textContent, "Ответ b");
+    assert.equal(ui.element("sources").querySelector("blockquote").textContent, "Цитата b");
+    assert.equal(ui.element("question-status").textContent, "Ответ готов.");
+    assert.equal(ui.element("copy").disabled, false);
+  }
+});
+
+test("deletion clears only a related completed answer", async () => {
+  for (const related of [true, false]) {
+    const ui = await questionBrowser();
+    ui.select(0, related);
+    ui.select(1, true);
+    const pending = ui.ask("Вопрос");
+    ui.questions[0].resolve(answerResponse("b"));
+    await pending;
+    await ui.remove();
+    assert.equal(ui.element("result").hidden, related);
+    assert.equal(ui.element("answer").textContent, related ? "" : "Ответ b");
+    assert.equal(ui.element("sources").children.length, related ? 0 : 1);
+  }
 });
