@@ -30,6 +30,9 @@ func NewHandler(ready func(context.Context) error, dbTimeout time.Duration, logg
 		metrics.ServeHTTP(w, r)
 	})
 	registerWorkspace(mux)
+	if questions != nil && questions.Sources != nil {
+		registerSource(mux, questions.Sources, dbTimeout)
+	}
 	if questions != nil && questions.History != nil {
 		registerHistory(mux, questions.History, dbTimeout)
 	}

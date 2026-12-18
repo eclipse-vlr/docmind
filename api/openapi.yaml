@@ -324,6 +324,23 @@
         "operationId": "deleteDocument"
       }
     },
+    "/api/v1/documents/{id}/sources/{chunk}": {
+      "get": {
+        "summary": "Текст документа по порядку фрагментов для просмотра цитаты",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}},
+          {"name": "chunk", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}
+        ],
+        "responses": {
+          "200": {"description": "Фрагменты документа", "content": {"application/json": {"schema": {
+            "type": "array", "items": {"$ref": "#/components/schemas/Source"}
+          }}}},
+          "400": {"description": "Некорректный идентификатор"},
+          "404": {"description": "Цитата больше недоступна"},
+          "503": {"description": "Ошибка чтения"}
+        }
+      }
+    },
     "/api/v1/history": {
       "get": {
         "summary": "Последние 20 диалогов до указанного идентификатора",

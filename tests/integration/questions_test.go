@@ -22,7 +22,7 @@ import (
 
 func questionsHandler(f *fixture, chat llm.ChatProvider) http.Handler {
 	s := rag.NewQuestions(rag.NewSearcher(f.repo, llm.Fake{}), chat)
-	return httpapi.NewHandler(f.repo.SchemaReady, time.Second, slog.New(slog.NewJSONHandler(io.Discard, nil)), f.service, &httpapi.QuestionOptions{Service: s, History: f.repo, Timeout: 2 * time.Second})
+	return httpapi.NewHandler(f.repo.SchemaReady, time.Second, slog.New(slog.NewJSONHandler(io.Discard, nil)), f.service, &httpapi.QuestionOptions{Service: s, History: f.repo, Sources: f.repo, Timeout: 2 * time.Second})
 }
 
 func askHTTP(t *testing.T, h http.Handler, question string, ids []string, status int) rag.Answer {

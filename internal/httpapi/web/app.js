@@ -18,6 +18,7 @@ const statuses = {
   failed: "Ошибка обработки",
 };
 const errors = {
+  source_missing: "Файл удалён или индекс изменился. Эта ссылка устарела.",
   budget_exceeded:
     "Недостаточно дневного бюджета для нового запроса. Следующий день учёта начинается в 00:00 UTC.",
   accounting_unavailable:
@@ -318,6 +319,53 @@ function clearAnswer() {
   feedback("question-status", "");
 }
 
+let readerVersion = 0;
+$("reader").addEventListener("close", () => {
+  readerVersion++;
+  $("reader-body").replaceChildren();
+});
+async function openSource(source, name) {
+  const version = ++readerVersion;
+  const body = $("reader-body");
+  $("reader-title").textContent = name || source.document_id;
+  body.textContent = "Загружаем текст…";
+  $("reader").showModal();
+  try {
+    const parts = await request(
+      "/api/v1/documents/" + source.document_id + "/sources/" + source.chunk_id,
+    );
+    if (version !== readerVersion) return;
+    const fragment = document.createDocumentFragment();
+    let target;
+    for (const [index, part] of parts.entries()) {
+      const label = document.createElement("small");
+      label.textContent =
+        (part.page ? "Страница " + part.page + " · " : "") +
+        "Фрагмент " +
+        (index + 1) +
+        " из " +
+        parts.length;
+      const text = document.createElement("p");
+      if (
+        part.chunk_id === source.chunk_id &&
+        part.document_id === source.document_id &&
+        part.snippet === source.snippet
+      ) {
+        target = document.createElement("mark");
+        target.textContent = part.snippet;
+        text.append(target);
+      } else text.textContent = part.snippet;
+      fragment.append(label, text);
+    }
+    if (!target) throw new Error(errors.source_missing);
+    body.replaceChildren(fragment);
+    const box = target.getBoundingClientRect();
+    body.scrollTop += box.top - body.getBoundingClientRect().top - 50;
+  } catch (error) {
+    if (version === readerVersion) body.textContent = error.message;
+  }
+}
+
 function showAnswer(question, answer, names) {
   $("answer-title").textContent = question;
   $("answer").textContent = answer.answer;
@@ -331,7 +379,13 @@ function showAnswer(question, answer, names) {
     details.open = true;
     summary.textContent = `${index + 1}. ${names.get(source.document_id) || source.document_id}${source.page ? ` · стр. ${source.page}` : ""}`;
     quote.textContent = source.snippet;
-    details.append(summary, quote);
+    const view = document.createElement("button");
+    view.className = "text-button";
+    view.textContent = "Открыть в документе";
+    view.addEventListener("click", () =>
+      openSource(source, names.get(source.document_id)),
+    );
+    details.append(summary, quote, view);
     $("sources").append(details);
   }
   if (!answer.sources.length) {

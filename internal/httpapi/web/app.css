@@ -374,6 +374,52 @@ h2 {
   box-shadow: 0 5px 18px var(--shadow);
   overflow: hidden;
 }
+#reader {
+  width: min(48rem, 94vw);
+  max-height: 88dvh;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  padding: 0;
+  overflow: hidden;
+}
+#reader[open] {
+  display: flex;
+  flex-direction: column;
+}
+#reader::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+#reader header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem;
+  gap: 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+#reader-title {
+  overflow-wrap: anywhere;
+}
+#reader-body {
+  padding: 1rem;
+  line-height: 1.65;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+#reader-body mark {
+  background: #ffe291;
+  color: #201b11;
+}
+#reader-body small {
+  color: var(--muted);
+}
+.source .text-button {
+  margin: 0 1rem 1rem;
+}
 .history-panel {
   border-block: 1px solid var(--line);
   margin-block: 1rem;

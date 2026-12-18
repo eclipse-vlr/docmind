@@ -37,6 +37,7 @@ type ModelInfo struct {
 }
 
 type QuestionOptions struct {
+	Sources SourceReader
 	History HistoryStore
 	Model   *ModelInfo
 	Service QuestionService
