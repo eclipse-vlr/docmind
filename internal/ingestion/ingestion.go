@@ -23,14 +23,15 @@ const (
 )
 
 type Job struct {
-	ID              string
-	DocumentID      string
-	StorageKey      string
-	MIMEType        string
-	Attempt         int
-	Generation      int64
-	Model           string
-	IndexGeneration int64
+	ChunksDone, ChunksTotal int
+	ID                      string
+	DocumentID              string
+	StorageKey              string
+	MIMEType                string
+	Attempt                 int
+	Generation              int64
+	Model                   string
+	IndexGeneration         int64
 }
 
 type Chunk struct {

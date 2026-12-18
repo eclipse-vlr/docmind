@@ -324,6 +324,21 @@
         "operationId": "deleteDocument"
       }
     },
+    "/api/v1/documents/{id}/retry": {
+      "post": {
+        "summary": "Повторить обработку после ошибки",
+        "parameters": [
+          {"name":"id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}
+        ],
+        "responses": {
+          "204": {"description":"Документ снова в очереди"},
+          "400": {"description":"Некорректный идентификатор"},
+          "404": {"description":"Документ не найден"},
+          "409": {"description":"Повтор доступен только после ошибки"},
+          "503": {"description":"Очередь недоступна"}
+        }
+      }
+    },
     "/api/v1/documents/{id}/sources/{chunk}": {
       "get": {
         "summary": "Текст документа по порядку фрагментов для просмотра цитаты",
@@ -674,6 +689,8 @@
               "failed"
             ]
           },
+          "chunks_done": {"type":"integer","minimum":0},
+          "chunks_total": {"type":"integer","minimum":0},
           "error_message": {
             "type": "string"
           },

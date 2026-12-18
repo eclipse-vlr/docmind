@@ -12,6 +12,7 @@ import (
 const MaxFileSize = 10 << 20
 
 var (
+	ErrNotFailed     = errors.New("document not failed")
 	ErrInvalid       = errors.New("invalid document")
 	ErrUnsupported   = errors.New("unsupported document format")
 	ErrTooLarge      = errors.New("document too large")
@@ -21,6 +22,8 @@ var (
 )
 
 type Document struct {
+	ChunksDone   int       `json:"chunks_done,omitempty"`
+	ChunksTotal  int       `json:"chunks_total,omitempty"`
 	ID           string    `json:"id"`
 	OriginalName string    `json:"original_name"`
 	MIMEType     string    `json:"mime_type"`

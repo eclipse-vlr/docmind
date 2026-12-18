@@ -18,6 +18,8 @@ const statuses = {
   failed: "Ошибка обработки",
 };
 const errors = {
+  not_failed: "Состояние документа изменилось. Обновите список.",
+  retry_unavailable: "Не удалось поставить документ в очередь.",
   source_missing: "Файл удалён или индекс изменился. Эта ссылка устарела.",
   budget_exceeded:
     "Недостаточно дневного бюджета для нового запроса. Следующий день учёта начинается в 00:00 UTC.",
@@ -147,6 +149,27 @@ function updateSelection() {
   $("ask").disabled =
     state.asking || !state.selected.size || !$("question").value.trim();
 }
+function documentStage(doc) {
+  if (doc.status === "processing") {
+    if (!doc.chunks_total) return "Чтение и разбор текста";
+    const done = doc.chunks_done || 0;
+    return (
+      "Индексация · " +
+      done +
+      " из " +
+      doc.chunks_total +
+      " (" +
+      Math.floor((100 * done) / doc.chunks_total) +
+      "%)"
+    );
+  }
+  if (doc.status === "queued" && doc.error_message)
+    return doc.error_message.startsWith("Достигнут дневной лимит AI.")
+      ? "Ожидание бюджета"
+      : "Повтор в очереди";
+  return statuses[doc.status] || doc.status;
+}
+
 function renderDocuments() {
   const container = $("documents");
   const visible = new Set(state.documents.map((doc) => doc.id));
@@ -174,11 +197,16 @@ function renderDocuments() {
     const input = row.querySelector("input");
     row.querySelector("strong").textContent = doc.original_name;
     row.querySelector("small").textContent =
-      `${doc.status === "queued" && doc.error_message?.startsWith("Достигнут дневной лимит AI.") ? "Ожидание бюджета" : statuses[doc.status] || doc.status} · ${Math.max(1, Math.round(doc.size_bytes / 1024))} КБ`;
+      `${documentStage(doc)} · ${Math.max(1, Math.round(doc.size_bytes / 1024))} КБ`;
     row.querySelector(".file-icon").textContent =
       doc.mime_type === "application/pdf" ? "PDF" : "TXT";
     input.checked = state.selected.has(doc.id);
     input.disabled = doc.status !== "ready";
+    const issue = row.querySelector(".issue");
+    issue.hidden = !doc.error_message && doc.status !== "failed";
+    issue.querySelector("span").textContent =
+      doc.error_message || "Не удалось обработать документ.";
+    issue.querySelector("button").hidden = doc.status !== "failed";
     row.title =
       doc.status === "failed"
         ? doc.error_message || "Документ не удалось обработать"
@@ -205,6 +233,28 @@ function createDocumentRow(doc) {
     else state.selected.delete(doc.id);
     updateSelection();
   });
+  const issue = document.createElement("div");
+  issue.className = "issue";
+  const retry = document.createElement("button");
+  retry.className = "text-button";
+  retry.textContent = "Повторить обработку";
+  retry.setAttribute("aria-label", "Повторить обработку " + doc.original_name);
+  retry.addEventListener("click", async () => {
+    retry.disabled = true;
+    try {
+      await request("/api/v1/documents/" + doc.id + "/retry", {
+        method: "POST",
+      });
+      feedback("upload-status", "Документ снова в очереди.");
+    } catch (e) {
+      feedback("upload-status", e.message, true);
+    } finally {
+      await loadDocuments();
+      retry.disabled = false;
+    }
+  });
+  issue.append(document.createElement("span"), retry);
+  row.append(issue);
   const del = row.querySelector(".delete");
   del.setAttribute("aria-label", `Удалить ${doc.original_name}`);
   del.addEventListener("click", async () => {

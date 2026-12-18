@@ -231,8 +231,20 @@ h1 {
   width: 18px;
   height: 18px;
 }
+.issue {
+  flex-basis: 100%;
+  color: var(--danger);
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.issue .text-button:not([hidden]) {
+  display: block;
+  margin-top: 0.5rem;
+}
 .document {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   padding: 16px 12px;
   border-bottom: 1px solid var(--line);

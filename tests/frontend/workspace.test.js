@@ -307,6 +307,32 @@ test("delete refresh is retained while a stale GET is running", async () => {
   assert.equal(gets, 3);
 });
 
+test("progress reflects completed chunks and retry only appears on failure", async () => {
+  let doc = documentRecord("id", "processing");
+  const ui = browser((url, options) => {
+    if (options.method === "POST") {
+      assert.equal(url, "/api/v1/documents/id/retry");
+      doc = documentRecord("id", "queued");
+      return response(null, 204);
+    }
+    return page(url, [doc]);
+  });
+  await until(() => ui.rows().length);
+  const row = ui.rows()[0];
+  assert.doesNotMatch(row.querySelector("small").textContent, /%/);
+  Object.assign(doc, { chunks_total: 3, chunks_done: 1 });
+  await ui.refresh();
+  assert.match(row.querySelector("small").textContent, /1 из 3 \(33%\)/);
+  doc = { ...doc, status: "failed", error_message: "Ошибка чтения" };
+  await ui.refresh();
+  const issue = row.querySelector(".issue");
+  assert.equal(issue.hidden, false);
+  assert.equal(issue.querySelector("span").textContent, doc.error_message);
+  await issue.querySelector("button").emit("click");
+  assert.equal(issue.hidden, true);
+  assert.match(row.querySelector("small").textContent, /В очереди/);
+});
+
 test("polling updates pending documents while preserving checkbox focus and selection", async () => {
   let documents = [
     documentRecord("chosen"),
