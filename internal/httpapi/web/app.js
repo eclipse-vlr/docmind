@@ -8,7 +8,8 @@ const state = {
   hasMore: false,
   loading: null,
   reloadRequested: false,
-  asking: false,
+  activeQuestion: null,
+  answerIds: [],
   uploading: false,
 };
 const statuses = {
@@ -42,7 +43,7 @@ function feedback(id, message, error = false) {
   $(id).textContent = message;
   $(id).classList.toggle("error", error);
 }
-async function readAnswerStream(body, question) {
+async function readAnswerStream(body, question, signal) {
   let pending = "",
     text = "",
     done;
@@ -51,6 +52,7 @@ async function readAnswerStream(body, question) {
   try {
     while (true) {
       const part = await reader.read();
+      signal?.throwIfAborted();
       pending += decoder.decode(part.value, { stream: !part.done });
       const lines = pending.split("\n");
       pending = lines.pop();
@@ -63,7 +65,6 @@ async function readAnswerStream(body, question) {
           event.text
         ) {
           if (!text) {
-            clearAnswer();
             $("answer-title").textContent = question;
             $("result").hidden = false;
             $("empty-answer").hidden = true;
@@ -86,6 +87,7 @@ async function readAnswerStream(body, question) {
     return { answer: text, sources: done.sources, historyFailed: !done.saved };
   } catch {
     await reader.cancel().catch(() => {});
+    signal?.throwIfAborted();
     if (text)
       $("answer-title").textContent = "Незавершённый ответ · " + question;
     refreshHistory();
@@ -100,9 +102,14 @@ async function readAnswerStream(body, question) {
 async function request(url, options = {}, question) {
   let response;
   try {
+    const timeout = AbortSignal.timeout(
+      url === "/api/v1/questions" ? 200000 : 35000,
+    );
     response = await fetch(url, {
       ...options,
-      signal: AbortSignal.timeout(url === "/api/v1/questions" ? 200000 : 35000),
+      signal: options.signal
+        ? AbortSignal.any([timeout, options.signal])
+        : timeout,
     });
   } catch {
     throw new Error(
@@ -124,7 +131,7 @@ async function request(url, options = {}, question) {
     question &&
     response.headers?.get("Content-Type")?.startsWith("application/x-ndjson")
   )
-    return readAnswerStream(response.body, question);
+    return readAnswerStream(response.body, question, options.signal);
   const data = await response.json();
   if (response.headers?.get("X-History-Saved") === "false")
     data.historyFailed = true;
@@ -147,7 +154,7 @@ function updateSelection() {
     });
   $("selected-documents").replaceChildren(...selected);
   $("ask").disabled =
-    state.asking || !state.selected.size || !$("question").value.trim();
+    !!state.activeQuestion || !state.selected.size || !$("question").value.trim();
 }
 function documentStage(doc) {
   if (doc.status === "processing") {
@@ -264,7 +271,14 @@ function createDocumentRow(doc) {
     try {
       await request(`/api/v1/documents/${doc.id}`, { method: "DELETE" });
       state.selected.delete(doc.id);
-      clearAnswer();
+      // Use the submitted selection, which can differ from the checkboxes.
+      const active = state.activeQuestion;
+      if (active?.ids.includes(doc.id)) {
+        state.activeQuestion = null;
+        active.controller.abort();
+      }
+      if (state.answerIds.includes(doc.id)) clearAnswer();
+      updateSelection();
       refreshHistory();
       await loadDocuments();
       feedback("upload-status", "Документ удалён.");
@@ -381,7 +395,7 @@ $("question").addEventListener("keydown", (e) => {
 });
 $("question-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  if (state.asking || !state.selected.size) return;
+  if (state.activeQuestion || !state.selected.size) return;
   const question = $("question").value.trim();
   if (!question || new TextEncoder().encode(question).length > 4000) {
     feedback(
@@ -393,15 +407,18 @@ $("question-form").addEventListener("submit", async (e) => {
   }
   const ids = [...state.selected],
     names = new Map(state.documents.map((d) => [d.id, d.original_name]));
-  state.asking = true;
+  const active = { ids, controller: new AbortController() };
+  state.activeQuestion = active;
+  clearAnswer();
+  state.answerIds = ids;
   updateSelection();
   feedback("question-status", "Ищем фрагменты и готовим ответ…");
-  $("result").hidden = true;
   try {
     const answer = await request(
       "/api/v1/questions",
       {
         method: "POST",
+        signal: active.controller.signal,
         headers: {
           "Content-Type": "application/json",
           Accept: "application/x-ndjson",
@@ -410,6 +427,7 @@ $("question-form").addEventListener("submit", async (e) => {
       },
       question,
     );
+    if (state.activeQuestion !== active) return;
     showAnswer(question, answer, names);
     refreshHistory();
     feedback(
@@ -420,18 +438,24 @@ $("question-form").addEventListener("submit", async (e) => {
       !!answer.historyFailed,
     );
   } catch (e) {
-    feedback("question-status", e.message, true);
+    if (state.activeQuestion === active)
+      feedback("question-status", e.message, true);
   } finally {
-    state.asking = false;
-    updateSelection();
+    if (state.activeQuestion === active) {
+      state.activeQuestion = null;
+      updateSelection();
+    }
   }
 });
 
 function clearAnswer() {
+  state.answerIds = [];
   $("result").hidden = true;
   $("empty-answer").hidden = false;
   $("answer-title").textContent = "";
   $("answer").textContent = "";
+  $("source-count").textContent = "";
+  $("copy").disabled = true;
   $("sources").replaceChildren();
   feedback("question-status", "");
 }
@@ -551,7 +575,8 @@ async function loadHistory(before = "") {
         Object.values(entry.documents).join(", ");
       open.append(meta);
       open.addEventListener("click", () => {
-        if (state.asking) return;
+        if (state.activeQuestion) return;
+        state.answerIds = Object.keys(entry.documents);
         showAnswer(
           entry.question,
           entry.result,
@@ -573,7 +598,7 @@ async function loadHistory(before = "") {
         remove.disabled = true;
         try {
           await request("/api/v1/history/" + entry.id, { method: "DELETE" });
-          if (!state.asking) clearAnswer();
+          if (!state.activeQuestion) clearAnswer();
           refreshHistory();
         } catch {
           remove.disabled = false;
