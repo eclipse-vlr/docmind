@@ -61,7 +61,11 @@ async function request(url, options = {}) {
         `Запрос не выполнен (${response.status}). Попробуйте ещё раз.`,
     );
   }
-  return response.status === 204 ? null : response.json();
+  if (response.status === 204) return null;
+  const data = await response.json();
+  if (response.headers?.get("X-History-Saved") === "false")
+    data.historyFailed = true;
+  return data;
 }
 function updateSelection() {
   const count = state.selected.size
@@ -143,11 +147,14 @@ function createDocumentRow(doc) {
   const del = row.querySelector(".delete");
   del.setAttribute("aria-label", `Удалить ${doc.original_name}`);
   del.addEventListener("click", async () => {
-    if (!confirm(`Удалить «${doc.original_name}» и его индекс?`)) return;
+    if (!confirm(`Удалить «${doc.original_name}» и связанные с ним диалоги?`))
+      return;
     del.disabled = true;
     try {
       await request(`/api/v1/documents/${doc.id}`, { method: "DELETE" });
       state.selected.delete(doc.id);
+      clearAnswer();
+      refreshHistory();
       await loadDocuments();
       feedback("upload-status", "Документ удалён.");
     } catch (e) {
@@ -285,30 +292,15 @@ $("question-form").addEventListener("submit", async (e) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question, document_ids: ids }),
     });
-    $("answer-title").textContent = question;
-    $("answer").textContent = answer.answer;
-    $("sources").replaceChildren();
-    $("source-count").textContent = `${answer.sources.length} фрагм.`;
-    for (const [index, source] of answer.sources.entries()) {
-      const details = document.createElement("details"),
-        summary = document.createElement("summary"),
-        quote = document.createElement("blockquote");
-      details.className = "source";
-      details.open = true;
-      summary.textContent = `${index + 1}. ${names.get(source.document_id) || source.document_id}${source.page ? ` · стр. ${source.page}` : ""}`;
-      quote.textContent = source.snippet;
-      details.append(summary, quote);
-      $("sources").append(details);
-    }
-    if (!answer.sources.length) {
-      const p = document.createElement("p");
-      p.className = "muted";
-      p.textContent = "Подходящих источников для ответа нет.";
-      $("sources").append(p);
-    }
-    $("result").hidden = false;
-    $("empty-answer").hidden = true;
-    feedback("question-status", "Ответ готов.");
+    showAnswer(question, answer, names);
+    refreshHistory();
+    feedback(
+      "question-status",
+      answer.historyFailed
+        ? "Ответ готов, но в историю его сохранить не удалось."
+        : "Ответ готов.",
+      !!answer.historyFailed,
+    );
   } catch (e) {
     feedback("question-status", e.message, true);
   } finally {
@@ -316,6 +308,124 @@ $("question-form").addEventListener("submit", async (e) => {
     updateSelection();
   }
 });
+
+function clearAnswer() {
+  $("result").hidden = true;
+  $("empty-answer").hidden = false;
+  $("answer-title").textContent = "";
+  $("answer").textContent = "";
+  $("sources").replaceChildren();
+  feedback("question-status", "");
+}
+
+function showAnswer(question, answer, names) {
+  $("answer-title").textContent = question;
+  $("answer").textContent = answer.answer;
+  $("sources").replaceChildren();
+  $("source-count").textContent = `${answer.sources.length} фрагм.`;
+  for (const [index, source] of answer.sources.entries()) {
+    const details = document.createElement("details"),
+      summary = document.createElement("summary"),
+      quote = document.createElement("blockquote");
+    details.className = "source";
+    details.open = true;
+    summary.textContent = `${index + 1}. ${names.get(source.document_id) || source.document_id}${source.page ? ` · стр. ${source.page}` : ""}`;
+    quote.textContent = source.snippet;
+    details.append(summary, quote);
+    $("sources").append(details);
+  }
+  if (!answer.sources.length) {
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = "Подходящих источников для ответа нет.";
+    $("sources").append(p);
+  }
+  $("result").hidden = false;
+  $("empty-answer").hidden = true;
+}
+
+let historyVersion = 0;
+let historyCursor = "";
+function refreshHistory() {
+  historyVersion++;
+  $("history-list").replaceChildren();
+  $("history-more").hidden = true;
+  if ($("history").open) loadHistory();
+}
+async function loadHistory(before = "") {
+  const version = ++historyVersion;
+  const more = $("history-more");
+  more.disabled = true;
+  feedback("history-status", "Загружаем…");
+  try {
+    const rows = await request(
+      "/api/v1/history" + (before ? "?before=" + before : ""),
+    );
+    if (version !== historyVersion) return;
+    feedback(
+      "history-status",
+      rows.length || before ? "" : "Сохранённых диалогов пока нет.",
+    );
+    for (const entry of rows) {
+      const row = document.createElement("div");
+      row.className = "history-row";
+      const open = document.createElement("button");
+      open.className = "history-open";
+      open.textContent = entry.question;
+      const meta = document.createElement("small");
+      meta.textContent =
+        new Date(entry.created_at).toLocaleString("ru-RU") +
+        " · " +
+        Object.values(entry.documents).join(", ");
+      open.append(meta);
+      open.addEventListener("click", () => {
+        if (state.asking) return;
+        showAnswer(
+          entry.question,
+          entry.result,
+          new Map(Object.entries(entry.documents)),
+        );
+        feedback("question-status", "Ответ из истории");
+        $("answer-title").tabIndex = -1;
+        $("answer-title").focus();
+      });
+      const remove = document.createElement("button");
+      remove.className = "text-button";
+      remove.textContent = "Удалить";
+      remove.setAttribute(
+        "aria-label",
+        "Удалить диалог «" + entry.question + "»",
+      );
+      remove.addEventListener("click", async () => {
+        if (!confirm("Удалить диалог из истории?")) return;
+        remove.disabled = true;
+        try {
+          await request("/api/v1/history/" + entry.id, { method: "DELETE" });
+          if (!state.asking) clearAnswer();
+          refreshHistory();
+        } catch {
+          remove.disabled = false;
+          feedback("history-status", "Не удалось удалить диалог.", true);
+        }
+      });
+      row.append(open, remove);
+      $("history-list").append(row);
+    }
+    historyCursor = rows.at(-1)?.id || "";
+    more.hidden = rows.length < 20;
+  } catch {
+    if (version === historyVersion)
+      feedback(
+        "history-status",
+        "История недоступна. Откройте её ещё раз.",
+        true,
+      );
+  } finally {
+    if (version === historyVersion) more.disabled = false;
+  }
+}
+$("history").addEventListener("toggle", refreshHistory);
+$("history-more").addEventListener("click", () => loadHistory(historyCursor));
 $("copy").addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText($("answer").textContent);

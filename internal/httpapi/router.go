@@ -30,6 +30,9 @@ func NewHandler(ready func(context.Context) error, dbTimeout time.Duration, logg
 		metrics.ServeHTTP(w, r)
 	})
 	registerWorkspace(mux)
+	if questions != nil && questions.History != nil {
+		registerHistory(mux, questions.History, dbTimeout)
+	}
 	if questions != nil && questions.Usage != nil {
 		mux.HandleFunc("GET /api/v1/usage", func(w http.ResponseWriter, r *http.Request) {
 			ctx, cancel := context.WithTimeout(r.Context(), dbTimeout)

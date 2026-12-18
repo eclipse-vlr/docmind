@@ -374,6 +374,43 @@ h2 {
   box-shadow: 0 5px 18px var(--shadow);
   overflow: hidden;
 }
+.history-panel {
+  border-block: 1px solid var(--line);
+  margin-block: 1rem;
+  padding-block: 1rem;
+}
+.history-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.history-row {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  padding-block: 0.7rem;
+  border-bottom: 1px solid var(--line);
+}
+.history-open {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  background: transparent;
+  border: none;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.history-open small {
+  display: block;
+  color: var(--muted);
+  margin-top: 0.3rem;
+}
+.history-open:hover {
+  text-decoration: underline;
+}
+.history-row .text-button {
+  color: var(--danger);
+}
 #model-info {
   font-size: 0.875rem;
   overflow-wrap: anywhere;

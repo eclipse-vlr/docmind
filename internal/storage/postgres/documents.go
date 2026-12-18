@@ -98,6 +98,9 @@ func (s *Store) Delete(ctx context.Context, id string) (string, error) {
 	if _, err := tx.Exec(ctx, "INSERT INTO file_deletions(storage_key) VALUES ($1)", key); err != nil {
 		return "", err
 	}
+	if _, err := tx.Exec(ctx, "DELETE FROM question_history WHERE document_ids @> ARRAY[$1::uuid]", id); err != nil {
+		return "", err
+	}
 	if _, err := tx.Exec(ctx, "DELETE FROM documents WHERE id=$1", id); err != nil {
 		return "", err
 	}

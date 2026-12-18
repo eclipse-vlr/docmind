@@ -324,6 +324,44 @@
         "operationId": "deleteDocument"
       }
     },
+    "/api/v1/history": {
+      "get": {
+        "summary": "Последние 20 диалогов до указанного идентификатора",
+        "parameters": [
+          {"name": "before", "in": "query", "schema": {"type": "string", "pattern": "^[1-9][0-9]*$"}}
+        ],
+        "responses": {
+          "200": {"description": "Диалоги от новых к старым", "content": {"application/json": {"schema": {
+            "type": "array", "items": {
+              "type": "object",
+              "required": ["id", "created_at", "question", "documents", "result"],
+              "properties": {
+                "id": {"type": "string"},
+                "created_at": {"type": "string", "format": "date-time"},
+                "question": {"type": "string"},
+                "documents": {"type": "object", "additionalProperties": {"type": "string"}},
+                "result": {"$ref": "#/components/schemas/Answer"}
+              }
+            }
+          }}}},
+          "400": {"description": "Некорректный идентификатор"},
+          "503": {"description": "История недоступна"}
+        }
+      }
+    },
+    "/api/v1/history/{id}": {
+      "delete": {
+        "summary": "Удалить диалог",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[1-9][0-9]*$"}}
+        ],
+        "responses": {
+          "204": {"description": "Диалог удалён или отсутствует"},
+          "400": {"description": "Некорректный идентификатор"},
+          "503": {"description": "История недоступна"}
+        }
+      }
+    },
     "/api/v1/questions": {
       "post": {
         "summary": "Ответить по выбранным документам",
