@@ -330,10 +330,21 @@ $("copy").addEventListener("click", async () => {
 });
 async function connection() {
   try {
-    await request("/readyz");
+    const { model } = await request("/readyz");
+    const paid = [];
+    if (model?.paid_search) paid.push("поиск");
+    if (model?.paid_answer) paid.push("ответ");
+    $("model-info").textContent =
+      model?.name &&
+      typeof model.paid_search === "boolean" &&
+      typeof model.paid_answer === "boolean"
+        ? model.name +
+          (paid.length ? " · Платно: " + paid.join(" и ") : " · Бесплатно")
+        : "Условия оплаты неизвестны";
     $("connection").textContent = "Сервис готов";
     $("connection").classList.add("online");
   } catch {
+    $("model-info").textContent = "Условия оплаты неизвестны";
     $("connection").textContent = "Нет связи с БД";
     $("connection").classList.remove("online");
   }

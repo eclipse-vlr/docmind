@@ -13,7 +13,7 @@ const script = fs.readFileSync(
 
 // Model only the DOM operations used by the workspace. Removing a focused
 // element drops focus, so replacing rows cannot accidentally pass focus tests.
-function browser(fetchResponse) {
+function browser(fetchResponse, model) {
   const document = { hidden: false, activeElement: null };
   class Element {
     constructor(tag = "div", className = "") {
@@ -119,7 +119,7 @@ function browser(fetchResponse) {
     confirm: () => true,
     setInterval: (fn, ms) => intervals.set(ms, fn),
     fetch: async (url, options) => {
-      if (url === "/readyz") return response({ status: "ready" });
+      if (url === "/readyz") return response({ status: "ready", model });
       requests.push({ url, options });
       return fetchResponse(url, options);
     },
@@ -139,6 +139,24 @@ function browser(fetchResponse) {
       element("documents").children.filter((e) => e.tagName === "article"),
   };
 }
+
+test("model label covers mixed billing and missing configuration", async () => {
+  for (const [paid_search, paid_answer, expected] of [
+    [undefined, undefined, "Условия оплаты неизвестны"],
+    [false, false, "AI · Бесплатно"],
+    [true, false, "AI · Платно: поиск"],
+    [false, true, "AI · Платно: ответ"],
+    [true, true, "AI · Платно: поиск и ответ"],
+  ]) {
+    const ui = browser(() => response({ documents: [] }), {
+      name: "AI",
+      paid_search,
+      paid_answer,
+    });
+    await new Promise(setImmediate);
+    assert.equal(ui.element("model-info").textContent, expected);
+  }
+});
 
 function response(body, status = 200) {
   return { ok: status < 400, status, json: async () => body };

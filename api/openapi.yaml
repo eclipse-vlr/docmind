@@ -548,6 +548,15 @@
               "ok",
               "ready"
             ]
+          },
+          "model": {
+            "type": "object",
+            "required": ["name", "paid_answer", "paid_search"],
+            "properties": {
+              "name": {"type": "string"},
+              "paid_answer": {"type": "boolean"},
+              "paid_search": {"type": "boolean"}
+            }
           }
         }
       },

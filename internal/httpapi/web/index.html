@@ -122,13 +122,14 @@
             <summary>Выбранные документы</summary>
             <ul id="selected-documents"></ul>
           </details>
+          <div id="model-info" role="status">Проверяем режим оплаты…</div>
           <form id="question-form">
             <textarea
               id="question"
               rows="3"
               placeholder="Например: какие ограничения описаны в документе?"
               required
-              aria-describedby="question-help"
+              aria-describedby="model-info question-help"
             ></textarea>
             <div class="composer-bottom">
               <span id="question-help"

@@ -374,6 +374,11 @@ h2 {
   box-shadow: 0 5px 18px var(--shadow);
   overflow: hidden;
 }
+#model-info {
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+  margin-bottom: 0.6rem;
+}
 .question-meta {
   display: flex;
   justify-content: space-between;

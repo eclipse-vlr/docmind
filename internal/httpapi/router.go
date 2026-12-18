@@ -60,7 +60,12 @@ func NewHandler(ready func(context.Context) error, dbTimeout time.Duration, logg
 			writeError(w, http.StatusServiceUnavailable, "not_ready", "Service is not ready")
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ready"})
+		w.Header().Set("Cache-Control", "no-store")
+		data := map[string]any{"status": "ready"}
+		if questions != nil && questions.Model != nil {
+			data["model"] = questions.Model
+		}
+		writeJSON(w, http.StatusOK, data)
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if questions != nil && questions.Service != nil && r.URL.Path == "/api/v1/questions" {

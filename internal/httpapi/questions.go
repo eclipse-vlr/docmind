@@ -30,7 +30,14 @@ type QuestionService interface {
 	Ask(context.Context, string, []string) (rag.Answer, error)
 }
 
+type ModelInfo struct {
+	Name       string `json:"name"`
+	PaidAnswer bool   `json:"paid_answer"`
+	PaidSearch bool   `json:"paid_search"`
+}
+
 type QuestionOptions struct {
+	Model   *ModelInfo
 	Service QuestionService
 	Timeout time.Duration
 	Usage   interface {
