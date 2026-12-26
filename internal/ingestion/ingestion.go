@@ -23,6 +23,7 @@ const (
 )
 
 type Job struct {
+	Account                 string
 	ChunksDone, ChunksTotal int
 	ID                      string
 	DocumentID              string

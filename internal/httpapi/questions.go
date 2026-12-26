@@ -126,7 +126,7 @@ func (h *questionHandlers) ask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Vary", "Accept")
+	w.Header().Add("Vary", "Accept")
 	streaming := r.Header.Get("Accept") == "application/x-ndjson"
 	if streaming {
 		if err := streamText(ctx, w, answer.Answer); err != nil {

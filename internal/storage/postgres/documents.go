@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"docmind/internal/identity"
 	"errors"
 	"fmt"
 	"time"
@@ -45,8 +46,8 @@ func (s *Store) Create(ctx context.Context, d documents.Document) (documents.Doc
 	}
 	defer rollback(tx)
 	created, err := scanDocument(tx.QueryRow(ctx,
-		"INSERT INTO documents(id, original_name, mime_type, size_bytes, storage_key) VALUES ($1,$2,$3,$4,$5) RETURNING "+documentColumns,
-		d.ID, d.OriginalName, d.MIMEType, d.SizeBytes, d.StorageKey))
+		"INSERT INTO documents(id, original_name, mime_type, size_bytes, storage_key,account) VALUES ($1,$2,$3,$4,$5,$6) RETURNING "+documentColumns,
+		d.ID, d.OriginalName, d.MIMEType, d.SizeBytes, d.StorageKey, identity.Account(ctx)))
 	if err != nil {
 		return documents.Document{}, err
 	}
@@ -60,11 +61,11 @@ func (s *Store) Create(ctx context.Context, d documents.Document) (documents.Doc
 }
 
 func (s *Store) Get(ctx context.Context, id string) (documents.Document, error) {
-	return scanDocument(s.pool.QueryRow(ctx, "SELECT "+documentColumns+" FROM documents WHERE id=$1", id))
+	return scanDocument(s.pool.QueryRow(ctx, "SELECT "+documentColumns+" FROM documents WHERE id=$1 AND account=$2", id, identity.Account(ctx)))
 }
 
 func (s *Store) List(ctx context.Context, limit, offset int) ([]documents.Document, error) {
-	rows, err := s.pool.Query(ctx, "SELECT "+documentColumns+" FROM documents ORDER BY created_at DESC, id DESC LIMIT $1 OFFSET $2", limit, offset)
+	rows, err := s.pool.Query(ctx, "SELECT "+documentColumns+" FROM documents WHERE account=$3 ORDER BY created_at DESC, id DESC LIMIT $1 OFFSET $2", limit, offset, identity.Account(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +89,7 @@ func (s *Store) Delete(ctx context.Context, id string) (string, error) {
 	defer rollback(tx)
 	var key string
 	// Serialize deletion with worker finalization, which must lock this same row.
-	err = tx.QueryRow(ctx, "SELECT storage_key FROM documents WHERE id=$1 FOR UPDATE", id).Scan(&key)
+	err = tx.QueryRow(ctx, "SELECT storage_key FROM documents WHERE id=$1 AND account=$2 FOR UPDATE", id, identity.Account(ctx)).Scan(&key)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", documents.ErrNotFound
 	}

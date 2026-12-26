@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"docmind/internal/identity"
 
 	"docmind/internal/documents"
 	"docmind/internal/llm"
@@ -14,7 +15,7 @@ type documentQuerier interface {
 }
 
 func checkDocuments(ctx context.Context, q documentQuerier, ids []string, model string) error {
-	rows, err := q.Query(ctx, "SELECT id::text,status,embedding_model FROM documents WHERE id=ANY($1::uuid[])", ids)
+	rows, err := q.Query(ctx, "SELECT id::text,status,embedding_model FROM documents WHERE id=ANY($1::uuid[]) AND account=$2", ids, identity.Account(ctx))
 	if err != nil {
 		return err
 	}
@@ -61,8 +62,8 @@ func (s *Store) SearchChunks(ctx context.Context, ids []string, model string, ve
 	rows, err := tx.Query(ctx, `SELECT c.document_id::text,c.id::text,c.page_number,c.content,
 		(c.embedding OPERATOR(public.<=>) $2::text::public.vector)::float8 AS distance
 		FROM document_chunks c JOIN documents d ON d.id=c.document_id
-		WHERE c.document_id=ANY($1::uuid[]) AND d.status='ready' AND d.embedding_model=$3 AND c.embedding IS NOT NULL
-		ORDER BY distance,c.document_id,c.ordinal LIMIT $4`, ids, vectorString(vector), model, topK)
+		WHERE c.document_id=ANY($1::uuid[]) AND d.status='ready' AND d.account=$5 AND d.embedding_model=$3 AND c.embedding IS NOT NULL
+		ORDER BY distance,c.document_id,c.ordinal LIMIT $4`, ids, vectorString(vector), model, topK, identity.Account(ctx))
 	if err != nil {
 		return nil, err
 	}

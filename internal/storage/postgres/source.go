@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"docmind/internal/identity"
 
 	"docmind/internal/documents"
 	"docmind/internal/rag"
@@ -12,9 +13,9 @@ import (
 func (s *Store) SourceText(ctx context.Context, doc, chunk string) ([]rag.Source, error) {
 	rows, err := s.pool.Query(ctx, `SELECT c.id::text,c.page_number,c.content
  FROM documents d JOIN document_chunks c ON c.document_id=d.id
- WHERE d.id=$1 AND d.status='ready' AND EXISTS (
+ WHERE d.id=$1 AND d.account=$3 AND d.status='ready' AND EXISTS (
  SELECT 1 FROM document_chunks target WHERE target.document_id=d.id AND target.id=$2)
- ORDER BY c.ordinal`, doc, chunk)
+ ORDER BY c.ordinal`, doc, chunk, identity.Account(ctx))
 	if err != nil {
 		return nil, err
 	}

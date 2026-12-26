@@ -3,7 +3,7 @@
   "info": {
     "title": "DocMind API",
     "version": "1.0.0",
-    "description": "Локальный однопользовательский RAG-сервис. Авторизации нет. TXT/MD/PDF до 10 MiB. По умолчанию используются fake-провайдеры."
+    "description": "При настройке DOCMIND_ACCOUNTS все запросы требуют HTTP Basic (401 при неверном ключе), метрики доступны только owner (403 для остальных). Без настройки действует локальный однопользовательский режим. TXT/MD/PDF до 10 MiB. По умолчанию используются fake-провайдеры."
   },
   "servers": [
     {
@@ -585,7 +585,11 @@
       }
     }
   },
+  "security": [{}, {"basicAuth": []}],
   "components": {
+    "securitySchemes": {
+      "basicAuth": {"type": "http", "scheme": "basic"}
+    },
     "schemas": {
       "Error": {
         "type": "object",
@@ -623,6 +627,7 @@
               "ready"
             ]
           },
+          "account": {"type":"string","description":"Имя текущей библиотеки"},
           "model": {
             "type": "object",
             "required": ["name", "paid_answer", "paid_search"],

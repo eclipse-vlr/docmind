@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"docmind/internal/identity"
 	"errors"
 
 	"docmind/internal/documents"
@@ -30,7 +31,7 @@ func (s *Store) requeue(ctx context.Context, id string, retry bool) error {
 	}
 	defer rollback(tx)
 	var status string
-	err = tx.QueryRow(ctx, "SELECT status FROM documents WHERE id=$1 FOR UPDATE", id).Scan(&status)
+	err = tx.QueryRow(ctx, "SELECT status FROM documents WHERE id=$1 AND account=$2 FOR UPDATE", id, identity.Account(ctx)).Scan(&status)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return documents.ErrNotFound
 	}

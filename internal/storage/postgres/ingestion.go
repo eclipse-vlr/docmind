@@ -25,11 +25,11 @@ func (s *Store) ClaimJob(ctx context.Context, lease time.Duration, maxAttempts i
 	}
 	defer rollback(tx)
 	var job ingestion.Job
-	err = tx.QueryRow(ctx, `SELECT j.id::text, d.id::text, d.storage_key, d.mime_type
+	err = tx.QueryRow(ctx, `SELECT j.id::text, d.id::text, d.storage_key, d.mime_type,d.account
 		FROM documents d JOIN ingestion_jobs j ON j.document_id=d.id
 		WHERE (j.status='queued' AND j.next_run_at <= clock_timestamp())
 		   OR (j.status='processing' AND j.lease_until <= clock_timestamp())
-		ORDER BY j.next_run_at, j.id LIMIT 1 FOR UPDATE OF d SKIP LOCKED`).Scan(&job.ID, &job.DocumentID, &job.StorageKey, &job.MIMEType)
+		ORDER BY j.next_run_at, j.id LIMIT 1 FOR UPDATE OF d SKIP LOCKED`).Scan(&job.ID, &job.DocumentID, &job.StorageKey, &job.MIMEType, &job.Account)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return job, ingestion.ErrNoJob
 	}

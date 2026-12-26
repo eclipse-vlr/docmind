@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"docmind/internal/documents"
+	"docmind/internal/identity"
 	"docmind/internal/llm"
 	"docmind/internal/usage"
 )
@@ -72,6 +73,7 @@ func (w *Worker) Step(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	ctx = identity.WithAccount(ctx, job.Account)
 	jobCtx, cancelJob := context.WithTimeout(ctx, w.settings.JobTimeout)
 	data, err := w.files.Read(jobCtx, job.StorageKey)
 	var chunks []Chunk

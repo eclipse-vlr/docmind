@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"docmind/internal/identity"
 	"errors"
 	"fmt"
 	"strings"
@@ -114,8 +115,8 @@ func (s *Store) ReserveUsage(ctx context.Context, limit int64, request usage.Req
 		return 0, usage.ErrBudget
 	}
 	var id int64
-	err = tx.QueryRow(ctx, `INSERT INTO ai_usage_calls(day,kind,reserved_nanorub,input_rate,output_rate)
- VALUES($1::date,$2,$3,$4,$5) RETURNING id`, day, request.Kind, request.Reserved, request.InputRate, request.OutputRate).Scan(&id)
+	err = tx.QueryRow(ctx, `INSERT INTO ai_usage_calls(day,kind,reserved_nanorub,input_rate,output_rate,account)
+ VALUES($1::date,$2,$3,$4,$5,$6) RETURNING id`, day, request.Kind, request.Reserved, request.InputRate, request.OutputRate, identity.Account(ctx)).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
@@ -179,13 +180,13 @@ func (s *Store) UsageSnapshot(ctx context.Context, limit int64) (usage.Snapshot,
 	}
 	var result usage.Snapshot
 	result.Day = day
-	err = tx.QueryRow(ctx, `SELECT limit_nanorub,estimated_nanorub,reserved_nanorub FROM ai_usage_days WHERE day=$1::date`, day).Scan(&result.Limit, &result.Estimated, &result.Reserved)
+	err = tx.QueryRow(ctx, `SELECT limit_nanorub FROM ai_usage_days WHERE day=$1::date`, day).Scan(&result.Limit)
 	if err != nil {
 		return result, err
 	}
 	err = tx.QueryRow(ctx, `SELECT count(*),count(*) FILTER(WHERE status='recorded'),count(*) FILTER(WHERE status='unknown'),count(*) FILTER(WHERE status='pending'),
  COALESCE(sum(input_tokens) FILTER(WHERE kind='chat'),0),COALESCE(sum(output_tokens),0),COALESCE(sum(input_tokens) FILTER(WHERE kind<>'chat'),0),
- count(*) FILTER(WHERE estimated_nanorub>reserved_nanorub) FROM ai_usage_calls WHERE day=$1::date`, day).Scan(&result.Calls, &result.Recorded, &result.Unknown, &result.Pending, &result.InputTokens, &result.OutputTokens, &result.EmbeddingTokens, &result.Overruns)
+ count(*) FILTER(WHERE estimated_nanorub>reserved_nanorub), COALESCE(sum(estimated_nanorub),0), COALESCE(sum(reserved_nanorub) FILTER(WHERE status<>'recorded'),0) FROM ai_usage_calls WHERE day=$1::date AND account=$2`, day, identity.Account(ctx)).Scan(&result.Calls, &result.Recorded, &result.Unknown, &result.Pending, &result.InputTokens, &result.OutputTokens, &result.EmbeddingTokens, &result.Overruns, &result.Estimated, &result.Reserved)
 	if err != nil {
 		return result, err
 	}

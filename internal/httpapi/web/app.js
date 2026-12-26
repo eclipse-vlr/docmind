@@ -637,7 +637,8 @@ $("copy").addEventListener("click", async () => {
 });
 async function connection() {
   try {
-    const { model } = await request("/readyz");
+    const { model, account } = await request("/readyz");
+    if (account) $("account").textContent = "Библиотека · " + account;
     const paid = [];
     if (model?.paid_search) paid.push("поиск");
     if (model?.paid_answer) paid.push("ответ");
