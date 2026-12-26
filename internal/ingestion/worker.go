@@ -111,7 +111,7 @@ func (w *Worker) Step(ctx context.Context) error {
 	permanent := false
 	switch {
 	case errors.Is(err, ErrEmpty):
-		message, permanent = "Документ не содержит текста; OCR не поддерживается.", true
+		message, permanent = "В документе не удалось распознать текст.", true
 	case errors.Is(err, ErrLimit), errors.Is(err, documents.ErrTooLarge):
 		message, permanent = "Документ превышает ограничения извлечения текста.", true
 	case errors.Is(err, ErrInvalid):

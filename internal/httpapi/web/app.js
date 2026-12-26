@@ -37,7 +37,7 @@ const errors = {
   unavailable: "Сервис временно недоступен.",
   service_unavailable: "Сервис занят. Попробуйте ещё раз.",
   file_too_large: "Файл больше 10 MiB.",
-  unsupported_format: "Нужен текстовый TXT, Markdown или PDF.",
+  unsupported_format: "Выберите TXT, Markdown, DOCX или PDF.",
 };
 function feedback(id, message, error = false) {
   $(id).textContent = message;
@@ -154,7 +154,9 @@ function updateSelection() {
     });
   $("selected-documents").replaceChildren(...selected);
   $("ask").disabled =
-    !!state.activeQuestion || !state.selected.size || !$("question").value.trim();
+    !!state.activeQuestion ||
+    !state.selected.size ||
+    !$("question").value.trim();
 }
 function documentStage(doc) {
   if (doc.status === "processing") {
@@ -206,7 +208,11 @@ function renderDocuments() {
     row.querySelector("small").textContent =
       `${documentStage(doc)} · ${Math.max(1, Math.round(doc.size_bytes / 1024))} КБ`;
     row.querySelector(".file-icon").textContent =
-      doc.mime_type === "application/pdf" ? "PDF" : "TXT";
+      doc.mime_type === "application/pdf"
+        ? "PDF"
+        : doc.mime_type.includes("wordprocessingml")
+          ? "DOCX"
+          : "TXT";
     input.checked = state.selected.has(doc.id);
     input.disabled = doc.status !== "ready";
     const issue = row.querySelector(".issue");

@@ -183,7 +183,7 @@ func (h *documentHandlers) fail(w http.ResponseWriter, r *http.Request, err erro
 	case errors.Is(err, documents.ErrTooLarge):
 		writeError(w, 413, "file_too_large", "File must not exceed 10 MiB")
 	case errors.Is(err, documents.ErrUnsupported):
-		writeError(w, 415, "unsupported_format", "Expected UTF-8 TXT, Markdown or PDF")
+		writeError(w, 415, "unsupported_format", "Expected UTF-8 TXT, Markdown, DOCX or PDF")
 	case errors.Is(err, documents.ErrNotFound):
 		writeError(w, 404, "not_found", "Document not found")
 	default:

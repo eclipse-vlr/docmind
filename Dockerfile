@@ -8,7 +8,7 @@ RUN --mount=type=secret,id=proxy_ca \
 COPY . .
 
 FROM source AS test
-RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils util-linux nodejs \
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils util-linux tesseract-ocr tesseract-ocr-rus tesseract-ocr-eng nodejs \
     && rm -rf /var/lib/apt/lists/*
 RUN node --test tests/frontend/workspace.test.js tests/frontend/usage.test.js \
     && go vet ./... && go test -race -count=1 ./...
@@ -33,7 +33,7 @@ EXPOSE 8080
 ENTRYPOINT ["/docmind-api"]
 
 FROM debian:bookworm-slim AS worker
-RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils util-linux ca-certificates \
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils util-linux tesseract-ocr tesseract-ocr-rus tesseract-ocr-eng ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /out/docmind-worker /docmind-worker
 COPY --from=build --chown=65532:65532 /out/storage/ /data/documents/
