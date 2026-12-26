@@ -3,7 +3,7 @@
   "info": {
     "title": "DocMind API",
     "version": "1.0.0",
-    "description": "Локальный однопользовательский RAG-сервис. Авторизации нет. TXT/MD/PDF до 10 MiB. По умолчанию используются fake-провайдеры."
+    "description": "При настройке DOCMIND_ACCOUNTS все запросы требуют HTTP Basic (401 при неверном ключе), метрики доступны только owner (403 для остальных). Без настройки действует локальный однопользовательский режим. TXT/MD/DOCX/PDF до 10 MiB. По умолчанию используются fake-провайдеры."
   },
   "servers": [
     {
@@ -200,7 +200,7 @@
         },
         "requestBody": {
           "required": true,
-          "description": "Ровно одна multipart-часть file; файл до 10 MiB, всё тело до 10 MiB + 64 KiB. Проверяется содержимое. TXT/MD в UTF-8; PDF только с текстовым слоем.",
+          "description": "Ровно одна multipart-часть file; файл до 10 MiB, всё тело до 10 MiB + 64 KiB. Проверяется содержимое. TXT/MD в UTF-8; DOCX с основным текстом и таблицами; PDF с текстом или сканами (до 20 страниц без текста, OCR rus+eng).",
           "content": {
             "multipart/form-data": {
               "schema": {
@@ -513,7 +513,7 @@
             }
           },
           "429": {
-            "description": "Недостаточно доступного бюджета для резерва. До этого мог быть оплачен embedding вопроса. Retry-After до следующего UTC-дня."
+            "description": "В отдельном демо — более 30 попыток за минуту на процесс (demo_limit, Retry-After: 60). В обычном режиме недостаточно доступного бюджета для резерва. До этого мог быть оплачен embedding вопроса. Retry-After до следующего UTC-дня."
           },
           "403": {
             "description": "Изменяющий запрос с чужого сайта отклонён до записи данных."
@@ -544,7 +544,7 @@
         "summary": "Базовые HTTP-метрики Prometheus",
         "responses": {
           "200": {
-            "description": "Счётчик запросов и summary времени (count/sum), без квантилей. /metrics исключён из измерений.",
+            "description": "Счётчик запросов и summary времени (count/sum), без квантилей. /metrics исключён из измерений. Метрики docmind_ai_ingestion_* показывают состояние очереди, docmind_ai_day_* — общие расходы, резерв и лимит за сутки UTC в нанорублях. При включённой авторизации доступ только у owner.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -585,7 +585,11 @@
       }
     }
   },
+  "security": [{}, {"basicAuth": []}],
   "components": {
+    "securitySchemes": {
+      "basicAuth": {"type": "http", "scheme": "basic"}
+    },
     "schemas": {
       "Error": {
         "type": "object",
@@ -623,6 +627,7 @@
               "ready"
             ]
           },
+          "account": {"type":"string","description":"Имя текущей библиотеки"},
           "model": {
             "type": "object",
             "required": ["name", "paid_answer", "paid_search"],

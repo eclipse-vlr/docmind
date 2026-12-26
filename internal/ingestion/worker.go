@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"docmind/internal/documents"
+	"docmind/internal/identity"
 	"docmind/internal/llm"
 	"docmind/internal/usage"
 )
@@ -72,6 +73,7 @@ func (w *Worker) Step(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	ctx = identity.WithAccount(ctx, job.Account)
 	jobCtx, cancelJob := context.WithTimeout(ctx, w.settings.JobTimeout)
 	data, err := w.files.Read(jobCtx, job.StorageKey)
 	var chunks []Chunk
@@ -109,7 +111,7 @@ func (w *Worker) Step(ctx context.Context) error {
 	permanent := false
 	switch {
 	case errors.Is(err, ErrEmpty):
-		message, permanent = "Документ не содержит текста; OCR не поддерживается.", true
+		message, permanent = "В документе не удалось распознать текст.", true
 	case errors.Is(err, ErrLimit), errors.Is(err, documents.ErrTooLarge):
 		message, permanent = "Документ превышает ограничения извлечения текста.", true
 	case errors.Is(err, ErrInvalid):

@@ -46,6 +46,10 @@ func publicModel(chat llm.ChatProvider, embeddings llm.EmbeddingProvider) *httpa
 }
 
 func run() error {
+	users, err := httpapi.ParseAccounts(os.Getenv("DOCMIND_ACCOUNTS"))
+	if err != nil {
+		return err
+	}
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
 		return fmt.Errorf("load configuration: %w", err)
@@ -76,6 +80,9 @@ func run() error {
 	}
 	checkCtx, cancelCheck := context.WithTimeout(ctx, cfg.DBTimeout)
 	err = db.SchemaReady(checkCtx)
+	if err == nil {
+		err = db.CheckAccountMode(checkCtx, len(users) > 0)
+	}
 	cancelCheck()
 	if err != nil {
 		return err
@@ -110,7 +117,7 @@ func run() error {
 	defer func() { cancelCleanup(); <-cleanupDone }()
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           httpapi.NewHandler(db.SchemaReady, cfg.DBTimeout, logger, service, &httpapi.QuestionOptions{Service: questions, Timeout: questionTimeout, Usage: meter, History: db, Sources: db, Retry: db, Model: publicModel(chat, embeddings)}),
+		Handler:           users.Protect(httpapi.NewHandler(db.SchemaReady, cfg.DBTimeout, logger, service, &httpapi.QuestionOptions{Service: questions, Timeout: questionTimeout, Usage: meter, History: db, Sources: db, Retry: db, Model: publicModel(chat, embeddings)})),
 		ReadHeaderTimeout: cfg.ReadHeaderTimeout,
 		ReadTimeout:       cfg.ReadTimeout,
 		WriteTimeout:      cfg.WriteTimeout,

@@ -1,3 +1,6 @@
+body[data-demo] :is(#dropzone, .delete, #history, #usage-panel) {
+  display: none;
+}
 :root {
   color-scheme: light;
   --paper: #faf9f6;

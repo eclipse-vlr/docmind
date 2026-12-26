@@ -7,12 +7,18 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"docmind/internal/identity"
 )
 
 func NewHandler(ready func(context.Context) error, dbTimeout time.Duration, logger *slog.Logger, service DocumentService, questions *QuestionOptions) http.Handler {
 	mux := http.NewServeMux()
 	metrics := newHTTPMetrics()
 	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
+		if identity.Account(r.Context()) != identity.Owner {
+			writeError(w, 403, "forbidden", "Owner access required")
+			return
+		}
 		if stats, ok := service.(interface {
 			AIStats(context.Context) (string, error)
 		}); ok {
@@ -29,7 +35,7 @@ func NewHandler(ready func(context.Context) error, dbTimeout time.Duration, logg
 		}
 		metrics.ServeHTTP(w, r)
 	})
-	registerWorkspace(mux)
+	registerWorkspace(mux, false)
 	if questions != nil && questions.Retry != nil {
 		registerRetry(mux, questions.Retry, dbTimeout)
 	}
@@ -73,6 +79,7 @@ func NewHandler(ready func(context.Context) error, dbTimeout time.Duration, logg
 		data := map[string]any{"status": "ready"}
 		if questions != nil && questions.Model != nil {
 			data["model"] = questions.Model
+			data["account"] = identity.Account(r.Context())
 		}
 		writeJSON(w, http.StatusOK, data)
 	})

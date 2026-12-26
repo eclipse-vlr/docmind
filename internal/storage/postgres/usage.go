@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"docmind/internal/identity"
 	"docmind/internal/usage"
 	"github.com/jackc/pgx/v5"
 )
@@ -20,24 +21,45 @@ func (s *Store) ObserveUsage(ctx context.Context, id int64, model, requestID str
 }
 
 func (s *Store) AIStats(ctx context.Context) (string, error) {
+	var processing, failed, estimated, reserved, limit, configured int64
 	var pending, unknown, recorded, errorsCount, latency, retries, checkpoints, queued, oldest int64
 	err := s.pool.QueryRow(ctx, `SELECT count(*) FILTER(WHERE status='pending'),count(*) FILTER(WHERE status='unknown'),count(*) FILTER(WHERE status='recorded'),count(*) FILTER(WHERE http_status<>200 AND http_status<>0),COALESCE(sum(duration_ms),0) FROM ai_usage_calls`).Scan(&pending, &unknown, &recorded, &errorsCount, &latency)
 	if err != nil {
 		return "", err
 	}
-	err = s.pool.QueryRow(ctx, `SELECT COALESCE(sum(GREATEST(attempts-1,0)),0),count(*) FILTER(WHERE status='queued'),COALESCE(max(EXTRACT(epoch FROM clock_timestamp()-created_at)) FILTER(WHERE status='queued'),0)::bigint FROM ingestion_jobs`).Scan(&retries, &queued, &oldest)
+	err = s.pool.QueryRow(ctx, `SELECT COALESCE(sum(GREATEST(attempts-1,0)),0),count(*) FILTER(WHERE status='queued'),count(*) FILTER(WHERE status='processing'),count(*) FILTER(WHERE status='failed'),COALESCE(max(EXTRACT(epoch FROM clock_timestamp()-created_at)) FILTER(WHERE status='queued'),0)::bigint FROM ingestion_jobs`).Scan(&retries, &queued, &processing, &failed, &oldest)
 	if err != nil {
 		return "", err
 	}
 	if err = s.pool.QueryRow(ctx, `SELECT count(*) FROM embedding_checkpoints`).Scan(&checkpoints); err != nil {
 		return "", err
 	}
+	err = s.pool.QueryRow(ctx, `SELECT count(*),COALESCE(max(estimated_nanorub),0),COALESCE(max(reserved_nanorub),0),COALESCE(max(limit_nanorub),0) FROM ai_usage_days WHERE day=(clock_timestamp() AT TIME ZONE 'UTC')::date`).Scan(&configured, &estimated, &reserved, &limit)
+	if err != nil {
+		return "", err
+	}
 	var out strings.Builder
 	for _, v := range []struct {
 		name  string
 		value int64
-	}{{"calls_pending", pending}, {"calls_unknown", unknown}, {"calls_recorded", recorded}, {"provider_errors", errorsCount}, {"provider_duration_milliseconds_sum", latency}, {"ingestion_retries", retries}, {"embedding_checkpoints", checkpoints}, {"ingestion_queued", queued}, {"ingestion_oldest_seconds", oldest}} {
-		fmt.Fprintf(&out, "docmind_ai_%s %d\n", v.name, v.value)
+	}{
+		{"calls_pending", pending},
+		{"calls_unknown", unknown},
+		{"calls_recorded", recorded},
+		{"provider_errors", errorsCount},
+		{"provider_duration_milliseconds_sum", latency},
+		{"ingestion_retries", retries},
+		{"embedding_checkpoints", checkpoints},
+		{"ingestion_queued", queued},
+		{"ingestion_oldest_seconds", oldest},
+		{"ingestion_processing", processing},
+		{"ingestion_failed", failed},
+		{"day_estimated_nanorub", estimated},
+		{"day_reserved_nanorub", reserved},
+		{"day_limit_nanorub", limit},
+		{"day_initialized", configured},
+	} {
+		fmt.Fprintf(&out, "# TYPE docmind_ai_%s gauge\ndocmind_ai_%s %d\n", v.name, v.name, v.value)
 	}
 	return out.String(), nil
 }
@@ -114,8 +136,8 @@ func (s *Store) ReserveUsage(ctx context.Context, limit int64, request usage.Req
 		return 0, usage.ErrBudget
 	}
 	var id int64
-	err = tx.QueryRow(ctx, `INSERT INTO ai_usage_calls(day,kind,reserved_nanorub,input_rate,output_rate)
- VALUES($1::date,$2,$3,$4,$5) RETURNING id`, day, request.Kind, request.Reserved, request.InputRate, request.OutputRate).Scan(&id)
+	err = tx.QueryRow(ctx, `INSERT INTO ai_usage_calls(day,kind,reserved_nanorub,input_rate,output_rate,account)
+ VALUES($1::date,$2,$3,$4,$5,$6) RETURNING id`, day, request.Kind, request.Reserved, request.InputRate, request.OutputRate, identity.Account(ctx)).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
@@ -179,13 +201,13 @@ func (s *Store) UsageSnapshot(ctx context.Context, limit int64) (usage.Snapshot,
 	}
 	var result usage.Snapshot
 	result.Day = day
-	err = tx.QueryRow(ctx, `SELECT limit_nanorub,estimated_nanorub,reserved_nanorub FROM ai_usage_days WHERE day=$1::date`, day).Scan(&result.Limit, &result.Estimated, &result.Reserved)
+	err = tx.QueryRow(ctx, `SELECT limit_nanorub FROM ai_usage_days WHERE day=$1::date`, day).Scan(&result.Limit)
 	if err != nil {
 		return result, err
 	}
 	err = tx.QueryRow(ctx, `SELECT count(*),count(*) FILTER(WHERE status='recorded'),count(*) FILTER(WHERE status='unknown'),count(*) FILTER(WHERE status='pending'),
  COALESCE(sum(input_tokens) FILTER(WHERE kind='chat'),0),COALESCE(sum(output_tokens),0),COALESCE(sum(input_tokens) FILTER(WHERE kind<>'chat'),0),
- count(*) FILTER(WHERE estimated_nanorub>reserved_nanorub) FROM ai_usage_calls WHERE day=$1::date`, day).Scan(&result.Calls, &result.Recorded, &result.Unknown, &result.Pending, &result.InputTokens, &result.OutputTokens, &result.EmbeddingTokens, &result.Overruns)
+ count(*) FILTER(WHERE estimated_nanorub>reserved_nanorub), COALESCE(sum(estimated_nanorub),0), COALESCE(sum(reserved_nanorub) FILTER(WHERE status<>'recorded'),0) FROM ai_usage_calls WHERE day=$1::date AND account=$2`, day, identity.Account(ctx)).Scan(&result.Calls, &result.Recorded, &result.Unknown, &result.Pending, &result.InputTokens, &result.OutputTokens, &result.EmbeddingTokens, &result.Overruns, &result.Estimated, &result.Reserved)
 	if err != nil {
 		return result, err
 	}

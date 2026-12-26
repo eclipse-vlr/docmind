@@ -6,19 +6,20 @@ import (
 	"errors"
 	"os/exec"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"docmind/internal/documents"
 )
 
 // TextParser uses Poppler in a separate, resource-limited process for untrusted PDFs.
-// No shell, user-supplied paths, temporary files, OCR or external URLs are used.
+// No shell, user-supplied paths, temporary files or external URLs are used.
 type TextParser struct{}
 
 func (TextParser) Check() error {
-	for _, name := range []string{"pdftotext", "prlimit"} {
+	for _, name := range []string{"pdftotext", "prlimit", "pdftoppm", "tesseract"} {
 		if _, err := exec.LookPath(name); err != nil {
-			return errors.New("worker requires pdftotext and prlimit")
+			return errors.New("worker requires Poppler, Tesseract and prlimit")
 		}
 	}
 	return nil
@@ -39,24 +40,18 @@ func (TextParser) Parse(ctx context.Context, mime string, data []byte) ([]Chunk,
 			return nil, ErrLimit
 		}
 		text = string(data)
-	case "application/pdf":
-		output := &limitedBuffer{limit: MaxTextBytes}
-		cmd := exec.CommandContext(ctx, "prlimit", "--as=536870912", "--cpu=20", "--fsize=0", "--nofile=32", "--", "pdftotext", "-enc", "UTF-8", "-eol", "unix", "-", "-")
-		cmd.Stdin = bytes.NewReader(data)
-		cmd.Stdout = output
-		cmd.Stderr = &limitedBuffer{limit: 4096} // Diagnostics can contain document text; discard them.
-		cmd.WaitDelay = time.Second
-		err := cmd.Run()
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		if output.exceeded {
-			return nil, ErrLimit
-		}
+	case documents.DOCX:
+		var err error
+		text, err = docxText(ctx, data)
 		if err != nil {
-			return nil, ErrInvalid
+			return nil, err
 		}
-		text = output.String()
+	case "application/pdf":
+		var err error
+		text, err = pdfText(ctx, data)
+		if err != nil {
+			return nil, err
+		}
 	default:
 		return nil, ErrInvalid
 	}

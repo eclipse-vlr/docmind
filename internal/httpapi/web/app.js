@@ -1,5 +1,6 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
+const demoMode = document.body?.dataset?.demo === "true";
 const state = {
   documents: [],
   selected: new Set(),
@@ -19,6 +20,7 @@ const statuses = {
   failed: "Ошибка обработки",
 };
 const errors = {
+  demo_limit: "Лимит демо исчерпан. Попробуйте через минуту.",
   not_failed: "Состояние документа изменилось. Обновите список.",
   retry_unavailable: "Не удалось поставить документ в очередь.",
   source_missing: "Файл удалён или индекс изменился. Эта ссылка устарела.",
@@ -37,7 +39,7 @@ const errors = {
   unavailable: "Сервис временно недоступен.",
   service_unavailable: "Сервис занят. Попробуйте ещё раз.",
   file_too_large: "Файл больше 10 MiB.",
-  unsupported_format: "Нужен текстовый TXT, Markdown или PDF.",
+  unsupported_format: "Выберите TXT, Markdown, DOCX или PDF.",
 };
 function feedback(id, message, error = false) {
   $(id).textContent = message;
@@ -84,7 +86,11 @@ async function readAnswerStream(body, question, signal) {
       if (part.done) break;
     }
     if (pending || !done || !text) throw new Error();
-    return { answer: text, sources: done.sources, historyFailed: !done.saved };
+    return {
+      answer: text,
+      sources: done.sources,
+      historyFailed: !demoMode && !done.saved,
+    };
   } catch {
     await reader.cancel().catch(() => {});
     signal?.throwIfAborted();
@@ -92,7 +98,9 @@ async function readAnswerStream(body, question, signal) {
       $("answer-title").textContent = "Незавершённый ответ · " + question;
     refreshHistory();
     throw new Error(
-      "Передача прервалась. Ответ не завершён. Проверьте историю перед повторным запросом.",
+      demoMode
+        ? "Ответ не завершён. Попробуйте ещё раз."
+        : "Передача прервалась. Ответ не завершён. Проверьте историю перед повторным запросом.",
     );
   } finally {
     reader.releaseLock();
@@ -154,7 +162,9 @@ function updateSelection() {
     });
   $("selected-documents").replaceChildren(...selected);
   $("ask").disabled =
-    !!state.activeQuestion || !state.selected.size || !$("question").value.trim();
+    !!state.activeQuestion ||
+    !state.selected.size ||
+    !$("question").value.trim();
 }
 function documentStage(doc) {
   if (doc.status === "processing") {
@@ -206,7 +216,11 @@ function renderDocuments() {
     row.querySelector("small").textContent =
       `${documentStage(doc)} · ${Math.max(1, Math.round(doc.size_bytes / 1024))} КБ`;
     row.querySelector(".file-icon").textContent =
-      doc.mime_type === "application/pdf" ? "PDF" : "TXT";
+      doc.mime_type === "application/pdf"
+        ? "PDF"
+        : doc.mime_type.includes("wordprocessingml")
+          ? "DOCX"
+          : "TXT";
     input.checked = state.selected.has(doc.id);
     input.disabled = doc.status !== "ready";
     const issue = row.querySelector(".issue");
@@ -323,6 +337,8 @@ async function refreshDocuments() {
         }
         // An upload/delete requested a newer snapshot; discard this response.
         if (state.reloadRequested) continue;
+        if (demoMode && !state.documents.length)
+          for (const id of documents.keys()) state.selected.add(id);
         state.documents = [...documents.values()];
         state.hasMore = hasMore;
         const ready = new Set(
@@ -637,7 +653,8 @@ $("copy").addEventListener("click", async () => {
 });
 async function connection() {
   try {
-    const { model } = await request("/readyz");
+    const { model, account } = await request("/readyz");
+    if (account) $("account").textContent = "Библиотека · " + account;
     const paid = [];
     if (model?.paid_search) paid.push("поиск");
     if (model?.paid_answer) paid.push("ответ");
@@ -655,6 +672,19 @@ async function connection() {
     $("connection").textContent = "Нет связи с БД";
     $("connection").classList.remove("online");
   }
+}
+if (demoMode) {
+  $("account").textContent = "Демо";
+  $("file").disabled = true;
+  $("question").value = "Когда начинается регистрация?";
+  document.querySelector(".library-help").textContent =
+    "Два вымышленных документа. Выберите один или оба.";
+  document.querySelector(".library-note").textContent =
+    "Только чтение. Вопросы не сохраняются.";
+  document.querySelector(".desk-intro p").textContent =
+    "Поиск по совпадению слов. До 30 вопросов в минуту на всё демо. Не вводите личные данные.";
+  document.querySelector("#empty-answer p").textContent =
+    "Попробуйте готовый вопрос или спросите, где находится вход.";
 }
 loadDocuments();
 connection();

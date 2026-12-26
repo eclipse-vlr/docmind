@@ -26,6 +26,12 @@ func ValidateUpload(filename string, body []byte) (string, string, error) {
 		return "", "", ErrInvalid
 	}
 	ext := strings.ToLower(path.Ext(name))
+	if ext == ".docx" {
+		if _, err := DOCXPart(body); err != nil {
+			return "", "", err
+		}
+		return name, DOCX, nil
+	}
 	if ext != ".pdf" && ext != ".txt" && ext != ".md" {
 		return "", "", ErrUnsupported
 	}

@@ -22,7 +22,9 @@ services:
     networks: [default, frontend]
     image: ${COMPOSE_PROJECT_NAME}:api
     env_file: !reset []
-    environment: *local
+    environment:
+      <<: *local
+      DOCMIND_ACCOUNTS: ${DOCMIND_ACCOUNTS:-}
     ports: !override ["127.0.0.1:${LOCAL_API_PORT:-18082}:8080"]
     depends_on:
       ollama:

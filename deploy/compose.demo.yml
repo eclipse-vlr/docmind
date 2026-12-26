@@ -1,0 +1,15 @@
+name: docmind-public-demo
+services:
+  demo:
+    build:
+      context: ..
+      target: demo
+    restart: "no"
+    ports:
+      - "127.0.0.1:${DEMO_PORT:-18083}:8080"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    cpus: 1
+    pids_limit: 64

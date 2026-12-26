@@ -1,5 +1,6 @@
 "use strict";
 (() => {
+  if (document.body?.dataset?.demo === "true") return;
   const panel = document.getElementById("usage-panel");
   const money = (value) =>
     new Intl.NumberFormat("ru-RU", {
