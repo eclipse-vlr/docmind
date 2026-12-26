@@ -46,6 +46,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils util-linux tesseract-ocr tesseract-ocr-rus tesseract-ocr-eng nodejs
       - name: Workspace regression tests
         run: node --test tests/frontend/workspace.test.js tests/frontend/usage.test.js
+      - name: Check browser demo
+        run: node scripts/build-pages.mjs && node tests/frontend/pages.mjs
       - name: RAG evaluation oracle tests
         run: python3 -m unittest discover -s tests/evaluation -v
       - name: Formatting
