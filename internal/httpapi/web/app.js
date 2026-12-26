@@ -1,6 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const demoMode = document.body?.dataset?.demo === "true";
+const browserDemo = demoMode && document.body.dataset.browser === "true";
 const state = {
   documents: [],
   selected: new Set(),
@@ -113,7 +114,8 @@ async function request(url, options = {}, question) {
     const timeout = AbortSignal.timeout(
       url === "/api/v1/questions" ? 200000 : 35000,
     );
-    response = await fetch(url, {
+    const transport = browserDemo ? browserDemoRequest : fetch;
+    response = await transport(url, {
       ...options,
       signal: options.signal
         ? AbortSignal.any([timeout, options.signal])
@@ -669,7 +671,7 @@ async function connection() {
     $("connection").classList.add("online");
   } catch {
     $("model-info").textContent = "Условия оплаты неизвестны";
-    $("connection").textContent = "Нет связи с БД";
+    $("connection").textContent = browserDemo ? "Не удалось загрузить демо. Обновите страницу." : "Нет связи с БД";
     $("connection").classList.remove("online");
   }
 }
@@ -682,7 +684,9 @@ if (demoMode) {
   document.querySelector(".library-note").textContent =
     "Только чтение. Вопросы не сохраняются.";
   document.querySelector(".desk-intro p").textContent =
-    "Поиск по совпадению слов. До 30 вопросов в минуту на всё демо. Не вводите личные данные.";
+    browserDemo
+      ? "Поиск по совпадению слов. Вопросы остаются в этой вкладке. До 30 вопросов в минуту."
+      : "Поиск по совпадению слов. До 30 вопросов в минуту на всё демо. Не вводите личные данные.";
   document.querySelector("#empty-answer p").textContent =
     "Попробуйте готовый вопрос или спросите, где находится вход.";
 }
