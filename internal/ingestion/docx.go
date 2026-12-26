@@ -44,8 +44,11 @@ func docxText(ctx context.Context, data []byte) (string, error) {
 				return "", ErrLimit
 			}
 			if depth == 1 {
+				if ns != "" {
+					return "", ErrInvalid
+				}
 				ns = t.Name.Space
-				if seenBody || t.Name.Local != "document" || (ns != "http://schemas.openxmlformats.org/wordprocessingml/2006/main" && ns != "http://purl.oclc.org/ooxml/wordprocessingml/main") {
+				if t.Name.Local != "document" || (ns != "http://schemas.openxmlformats.org/wordprocessingml/2006/main" && ns != "http://purl.oclc.org/ooxml/wordprocessingml/main") {
 					return "", ErrInvalid
 				}
 			}
@@ -82,6 +85,9 @@ func docxText(ctx context.Context, data []byte) (string, error) {
 			}
 			depth--
 		case xml.CharData:
+			if depth == 0 && strings.TrimSpace(strings.TrimPrefix(string(t), "\uFEFF")) != "" {
+				return "", ErrInvalid
+			}
 			if inText && body {
 				out.Write(t)
 			}
