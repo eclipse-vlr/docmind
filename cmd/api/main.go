@@ -15,6 +15,7 @@ import (
 	"docmind/internal/config"
 	"docmind/internal/documents"
 	"docmind/internal/httpapi"
+	"docmind/internal/identity"
 	"docmind/internal/llm"
 	"docmind/internal/rag"
 	"docmind/internal/storage/local"
@@ -83,6 +84,16 @@ func run() error {
 	if err == nil {
 		err = db.CheckAccountMode(checkCtx, len(users) > 0)
 	}
+	if err == nil && len(users) > 0 {
+		var managed []identity.User
+		managed, err = db.ManagedUsers(checkCtx)
+		for _, u := range managed {
+			if _, ok := users[u.Name]; ok {
+				err = errors.New("DOCMIND_ACCOUNTS conflicts with a managed account")
+				break
+			}
+		}
+	}
 	cancelCheck()
 	if err != nil {
 		return err
@@ -119,7 +130,7 @@ func run() error {
 	defer func() { cancelCleanup(); <-cleanupDone }()
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           users.Protect(httpapi.NewHandler(db.SchemaReady, cfg.DBTimeout, logger, service, &httpapi.QuestionOptions{Service: questions, Timeout: questionTimeout, Usage: meter, History: db, Sources: db, Retry: db, Model: publicModel(chat, embeddings)})),
+		Handler:           users.ProtectManaged(httpapi.NewHandler(db.SchemaReady, cfg.DBTimeout, logger, service, &httpapi.QuestionOptions{Users: &httpapi.UserAdmin{Store: db, Configured: users}, Service: questions, Timeout: questionTimeout, Usage: meter, History: db, Sources: db, Retry: db, Model: publicModel(chat, embeddings)}), db, cfg.DBTimeout),
 		ReadHeaderTimeout: cfg.ReadHeaderTimeout,
 		ReadTimeout:       cfg.ReadTimeout,
 		WriteTimeout:      cfg.WriteTimeout,

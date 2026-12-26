@@ -12,6 +12,11 @@ func ValidName(name string) bool { return accountName.MatchString(name) }
 
 const Owner = "owner"
 
+type User struct {
+	Name   string `json:"name"`
+	Active bool   `json:"active"`
+}
+
 type accountKey struct{}
 
 func WithAccount(ctx context.Context, name string) context.Context {

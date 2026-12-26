@@ -11,6 +11,171 @@
     }
   ],
   "paths": {
+    "/api/v1/users": {
+      "get": {
+        "summary": "Пользователи, созданные владельцем через интерфейс",
+        "responses": {
+          "200": {
+            "description": "Список без ключей",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "active": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Требуется owner"
+          },
+          "503": {
+            "description": "База недоступна"
+          }
+        }
+      }
+    },
+    "/api/v1/users/{name}": {
+      "parameters": [
+        {
+          "name": "name",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+          }
+        },
+        {
+          "name": "X-DocMind-Admin",
+          "in": "header",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "1"
+            ]
+          }
+        }
+      ],
+      "post": {
+        "summary": "Создать пользователя",
+        "responses": {
+          "200": {
+            "description": "Сохраните ключ сейчас",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "name",
+                    "key"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Некорректное имя"
+          },
+          "403": {
+            "description": "Нужен owner и заголовок X-DocMind-Admin"
+          },
+          "404": {
+            "description": "Пользователь не найден"
+          },
+          "409": {
+            "description": "Имя зарезервировано"
+          },
+          "503": {
+            "description": "База недоступна"
+          }
+        }
+      },
+      "put": {
+        "summary": "Заменить ключ или вернуть доступ",
+        "responses": {
+          "200": {
+            "description": "Сохраните ключ сейчас",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "name",
+                    "key"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Некорректное имя"
+          },
+          "403": {
+            "description": "Нужен owner и заголовок X-DocMind-Admin"
+          },
+          "404": {
+            "description": "Пользователь не найден"
+          },
+          "409": {
+            "description": "Имя зарезервировано"
+          },
+          "503": {
+            "description": "База недоступна"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Отозвать доступ и сохранить библиотеку",
+        "responses": {
+          "204": {
+            "description": "Доступ отозван"
+          },
+          "400": {
+            "description": "Некорректное имя"
+          },
+          "403": {
+            "description": "Нужен owner и заголовок X-DocMind-Admin"
+          },
+          "404": {
+            "description": "Пользователь не найден"
+          },
+          "409": {
+            "description": "Имя зарезервировано"
+          },
+          "503": {
+            "description": "База недоступна"
+          }
+        }
+      }
+    },
     "/healthz": {
       "get": {
         "summary": "Проверка процесса",
@@ -627,6 +792,7 @@
               "ready"
             ]
           },
+          "manage_users": {"type":"boolean","description":"Доступно управление пользователями"},
           "account": {"type":"string","description":"Имя текущей библиотеки"},
           "model": {
             "type": "object",

@@ -1,13 +1,14 @@
 package httpapi
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"net/http"
-
 	"strings"
+	"time"
 
 	"docmind/internal/identity"
 )
@@ -43,6 +44,9 @@ func ParseAccounts(raw string) (Accounts, error) {
 }
 
 func (users Accounts) Protect(next http.Handler) http.Handler {
+	return users.ProtectManaged(next, nil, 0)
+}
+func (users Accounts) ProtectManaged(next http.Handler, managed UserStore, timeout time.Duration) http.Handler {
 	if len(users) == 0 {
 		return next
 	}
@@ -52,6 +56,16 @@ func (users Accounts) Protect(next http.Handler) http.Handler {
 		name, key, ok := r.BasicAuth()
 		digest := sha256.Sum256([]byte(key))
 		expected, exists := users[name]
+		if !exists && managed != nil && ok && identity.ValidName(name) && len(key) >= 32 && len(key) <= 256 {
+			ctx, cancel := context.WithTimeout(r.Context(), timeout)
+			var err error
+			expected, exists, err = managed.ManagedDigest(ctx, name)
+			cancel()
+			if err != nil {
+				writeError(w, 503, "unavailable", "Account lookup failed")
+				return
+			}
+		}
 		if subtle.ConstantTimeCompare(expected[:], digest[:]) != 1 || !ok || !exists || len(key) < 32 || len(key) > 256 {
 			w.Header().Set("WWW-Authenticate", `Basic realm="DocMind", charset="UTF-8"`)
 			writeError(w, 401, "unauthorized", "Authentication required")

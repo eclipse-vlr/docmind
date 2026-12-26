@@ -106,6 +106,7 @@
             К вопросу <span aria-hidden="true">↓</span>
           </button>
         </div>
+        <button id="manage-users" class="text-button" type="button" hidden>Пользователи</button>
         <p class="library-note">Файлы хранятся локально на сервере.</p>
       </aside>
       <section class="desk" aria-labelledby="desk-title">
@@ -252,6 +253,22 @@
         </button>
       </article></template
     >
+    <dialog id="users" aria-labelledby="users-title">
+      <header><strong id="users-title">Пользователи</strong>
+        <form method="dialog"><button class="text-button">Закрыть</button></form>
+      </header>
+      <p class="muted">У каждого своя библиотека. Лимит расходов общий. Аккаунты из конфигурации здесь не отображаются.</p>
+      <form id="new-user">
+        <label>Имя пользователя
+          <input required id="user-name" maxlength="32" pattern="[a-z][a-z0-9_\-]{0,31}" autocomplete="off" placeholder="anna" />
+        </label>
+        <button class="primary" type="submit">Добавить</button>
+      </form>
+      <p class="muted">Начните со строчной латинской буквы. Можно добавить цифры, дефис и знак подчёркивания.</p>
+      <p id="users-status" role="status"></p>
+      <input id="user-secret" aria-label="Новый ключ доступа" readonly hidden />
+      <div id="users-list"></div>
+    </dialog>
     <dialog id="reader" aria-labelledby="reader-title">
       <header>
         <strong id="reader-title"></strong>

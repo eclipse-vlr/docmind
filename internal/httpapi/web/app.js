@@ -21,6 +21,8 @@ const statuses = {
   failed: "Ошибка обработки",
 };
 const errors = {
+  reserved: "Имя занято или зарезервировано.",
+  invalid_name: "Проверьте имя пользователя.",
   demo_limit: "Лимит демо исчерпан. Попробуйте через минуту.",
   not_failed: "Состояние документа изменилось. Обновите список.",
   retry_unavailable: "Не удалось поставить документ в очередь.",
@@ -653,9 +655,81 @@ $("copy").addEventListener("click", async () => {
     );
   }
 });
+function setupUsers() {
+  const panel = $("users"), list = $("users-list"), key = $("user-secret");
+  const status = $("users-status"), input = $("user-name");
+  const endpoint = "/api/v1/users";
+  if (!$("manage-users").hidden) return;
+  let busy = false;
+  function clearKey() {
+    key.hidden = true;
+    key.value = "";
+  }
+  panel.onclose = () => {
+    clearKey();
+    input.value = "";
+  };
+  $("manage-users").hidden = false;
+  $("manage-users").onclick = () => {
+    panel.showModal();
+    update();
+  };
+  $("new-user").onsubmit = (event) => {
+    event.preventDefault();
+    update("POST", input.value);
+  };
+  async function update(method, name) {
+    if (busy) return;
+    if (method === "DELETE" && !confirm("Отозвать доступ для " + name + "? Документы сохранятся.")) return;
+    if (method === "PUT" && !confirm("Выдать новый ключ для " + name + "? Старый ключ перестанет работать.")) return;
+    busy = true;
+    clearKey();
+    if (!method) list.replaceChildren();
+    for (const button of panel.querySelectorAll("#new-user button, #users-list button")) button.disabled = true;
+    status.textContent = "Загружаем…";
+    try {
+      if (method) {
+        const result = await request(endpoint + "/" + encodeURIComponent(name), {
+          method, headers: { "X-DocMind-Admin": "1" },
+        });
+        if (result && panel.open) {
+          input.value = "";
+          key.value = result.key;
+          key.hidden = false;
+          key.select();
+          status.textContent = "Сохраните ключ для " + name + ". После закрытия его нельзя посмотреть снова.";
+        } else status.textContent = "Доступ отозван.";
+      }
+      const users = await request(endpoint);
+      list.replaceChildren();
+      if (!method) status.textContent = users.length ? "" : "Пока нет пользователей.";
+      for (const user of users) {
+        const row = document.createElement("div");
+        const label = document.createElement("span");
+        label.textContent = user.name + (user.active ? "" : " · доступ закрыт");
+        row.append(label);
+        for (const action of user.active ? ["PUT", "DELETE"] : ["PUT"]) {
+          const button = document.createElement("button");
+          button.className = action === "DELETE" ? "text-button revoke" : "text-button";
+          button.textContent = action === "DELETE" ? "Отозвать" : user.active ? "Новый ключ" : "Вернуть доступ";
+          button.onclick = () => update(action, user.name);
+          row.append(button);
+        }
+        list.append(row);
+      }
+    } catch (error) {
+      status.textContent = (key.hidden ? "" : "Сохраните ключ перед закрытием. ") + error.message;
+    } finally {
+      for (const button of panel.querySelectorAll("#new-user button, #users-list button")) button.disabled = false;
+      busy = false;
+    }
+  }
+}
+
 async function connection() {
   try {
-    const { model, account } = await request("/readyz");
+    const { model, account, manage_users } = await request("/readyz");
+    if (manage_users && !demoMode) setupUsers();
     if (account) $("account").textContent = "Библиотека · " + account;
     const paid = [];
     if (model?.paid_search) paid.push("поиск");
