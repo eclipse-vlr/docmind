@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>DocMind — демо в браузере</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%23245b46'/%3E%3Ctext x='7' y='31' font-family='Georgia' font-size='34' fill='white'%3Ed.%3C/text%3E%3C/svg%3E"
+    />
+    <script src="./theme.js"></script>
+    <link rel="stylesheet" href="./app.css" />
+    <script src="./wasm_exec.js" defer></script>
+    <script src="./browser.js" defer></script>
+    <script src="./app.js" defer></script>
+    <script src="./usage.js" defer></script>
+  </head>
+  <body data-demo="true" data-browser="true">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="DocMind — главная"
+        ><span class="mark" aria-hidden="true">d.</span>DocMind<span
+          class="edition" id="account"
+          >Личная библиотека</span
+        ></a
+      >
+      <nav aria-label="Сервис">
+        <button
+          class="theme-toggle"
+          id="theme-toggle"
+          type="button"
+          aria-label="Включить тёмную тему"
+          aria-pressed="false"
+        >
+          <svg
+            class="theme-moon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            aria-hidden="true"
+          >
+            <path d="M20.8 13.1A9 9 0 0 1 10.9 3.2a9 9 0 1 0 9.9 9.9Z" />
+          </svg>
+          <svg
+            class="theme-sun"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="4" />
+            <path
+              d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"
+            />
+          </svg>
+        </button>
+        <a href="./openapi.yaml">API ↗</a
+        ><span class="connection" id="connection" role="status"
+          >Проверяем связь…</span
+        >
+      </nav>
+    </header>
+    <main class="workspace">
+      <aside class="library" aria-labelledby="library-title">
+        <div class="library-heading">
+          <h1 id="library-title">Документы</h1>
+          <span id="doc-count" class="count">0</span>
+          <button
+            id="refresh"
+            class="text-button refresh-documents"
+            type="button"
+            aria-label="Обновить документы"
+            title="Обновить документы"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              aria-hidden="true"
+            >
+              <path d="M20 7v5h-5M4 17v-5h5" />
+              <path
+                d="M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3A7 7 0 0 0 17.9 17"
+              />
+            </svg>
+          </button>
+        </div>
+        <p class="muted library-help">Выберите до 20 готовых документов.</p>
+        <label class="upload" id="dropzone"
+          ><span class="upload-plus" aria-hidden="true">+</span
+          ><strong>Добавить документ</strong
+          ><span>TXT, Markdown, DOCX или PDF · до 10 MiB</span
+          ><input
+            id="file"
+            type="file"
+            accept=".txt,.md,.pdf,.docx"
+            aria-label="Загрузить документ"
+        /></label>
+        <p id="upload-status" class="feedback" role="status"></p>
+        <div id="documents" aria-live="polite"></div>
+        <button id="more" class="secondary" type="button" hidden>
+          Показать ещё
+        </button>
+        <div id="selection-actions" class="selection-actions" hidden>
+          <button id="go-to-question" class="secondary" type="button">
+            К вопросу <span aria-hidden="true">↓</span>
+          </button>
+        </div>
+        <p class="library-note">Файлы хранятся локально на сервере.</p>
+      </aside>
+      <section class="desk" aria-labelledby="desk-title">
+        <div class="desk-intro">
+          <span class="eyebrow">Ответы с проверяемыми источниками</span>
+          <h2 id="desk-title">
+            Спросите у своих<br class="wide-only" />
+            документов
+          </h2>
+          <p>Задайте вопрос по выбранным файлам. Проверьте ответ по цитатам.</p>
+        </div>
+        <div class="question-card">
+          <div class="question-meta">
+            <label for="question">Что хотите узнать?</label
+            ><span id="selection-count" role="status"
+              >Документы не выбраны</span
+            >
+          </div>
+          <details id="selection-details" class="selection-details" hidden>
+            <summary>Выбранные документы</summary>
+            <ul id="selected-documents"></ul>
+          </details>
+          <div id="model-info" role="status">Проверяем режим оплаты…</div>
+          <form id="question-form">
+            <textarea
+              id="question"
+              rows="3"
+              placeholder="Например: какие ограничения описаны в документе?"
+              required
+              aria-describedby="model-info question-help"
+            ></textarea>
+            <div class="composer-bottom">
+              <span id="question-help"
+                >До 4000 байт · Ctrl + Enter для отправки</span
+              ><button id="ask" class="primary" disabled type="submit">
+                Найти ответ <span aria-hidden="true">↗</span>
+              </button>
+            </div>
+          </form>
+        </div>
+        <p id="question-status" class="feedback" role="status"></p>
+        <section
+          id="result"
+          class="result"
+          hidden
+          aria-labelledby="answer-title"
+        >
+          <div class="answer-heading">
+            <span class="section-label">ОТВЕТ</span
+            ><button id="copy" class="text-button" type="button">
+              Копировать
+            </button>
+          </div>
+          <h3 id="answer-title"></h3>
+          <p id="answer"></p>
+          <div class="source-heading">
+            <h3>Источники</h3>
+            <span id="source-count"></span>
+          </div>
+          <div id="sources"></div>
+          <p class="muted">
+            Ссылки ведут к найденным фрагментам. Проверяйте выводы модели по
+            тексту.
+          </p>
+        </section>
+        <div id="empty-answer" class="empty-answer">
+          <span class="paper-icon" aria-hidden="true">≡</span>
+          <div>
+            <strong>Здесь появятся ответ и источники</strong>
+            <p>
+              Добавьте документ. После обработки выберите его и задайте вопрос.
+            </p>
+          </div>
+        </div>
+        <details id="history" class="history-panel">
+          <summary>История диалогов</summary>
+          <p id="history-status" class="feedback" role="status"></p>
+          <div id="history-list"></div>
+          <button id="history-more" class="text-button" hidden>
+            Показать ещё
+          </button>
+        </details>
+        <section
+          class="usage-panel"
+          id="usage-panel"
+          aria-labelledby="usage-title"
+        >
+          <div class="usage-heading">
+            <div>
+              <h3 id="usage-title">Расходы на AI</h3>
+              <span id="usage-period">Сегодня · UTC</span>
+            </div>
+            <button id="usage-refresh" class="text-button" type="button">
+              Обновить расходы
+            </button>
+          </div>
+          <div class="usage-values">
+            <div>
+              <span>Оценка расходов</span
+              ><strong id="usage-estimated">—</strong>
+            </div>
+            <div>
+              <span>Дневной лимит</span><strong id="usage-limit">—</strong>
+            </div>
+            <div>
+              <span>Зарезервировано</span><strong id="usage-reserved">—</strong>
+            </div>
+            <div>
+              <span>Лимит за вычетом ваших расходов и резерва</span><strong id="usage-remaining">—</strong>
+            </div>
+          </div>
+          <progress
+            id="usage-progress"
+            max="100"
+            value="0"
+            aria-label="Расходы и резервы относительно дневного лимита"
+          ></progress>
+          <p class="usage-details">
+            Учтено попыток AI: <span id="usage-calls">—</span> · Токенов по
+            данным Яндекса:
+            <span id="usage-tokens">—</span>
+          </p>
+          <p class="usage-note" id="usage-note" role="status">
+            Загружаем данные потребления…
+          </p>
+        </section>
+        <footer>
+          <span>DocMind / рабочее пространство</span
+          ><span>Текст → поиск → ответ с источниками</span>
+        </footer>
+      </section>
+    </main>
+    <template id="document-template"
+      ><article class="document">
+        <label
+          ><input type="checkbox" /><span
+            class="file-icon"
+            aria-hidden="true"
+          ></span
+          ><span class="document-info"
+            ><strong></strong><small></small></span></label
+        ><button class="delete" type="button" aria-label="Удалить документ">
+          ×
+        </button>
+      </article></template
+    >
+    <dialog id="reader" aria-labelledby="reader-title">
+      <header>
+        <strong id="reader-title"></strong>
+        <form method="dialog">
+          <button class="text-button" autofocus>Закрыть</button>
+        </form>
+      </header>
+      <div id="reader-body" tabindex="0"></div>
+    </dialog>
+  </body>
+</html>
