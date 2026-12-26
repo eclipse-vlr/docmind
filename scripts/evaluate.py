@@ -23,14 +23,15 @@ def utc_now():
 
 
 class Client:
-    def __init__(self, base):
+    def __init__(self, base, timeout=30):
+        self.timeout = timeout
         self.base = base
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
     def call(self, method, path, body=None, content="application/json"):
         req = urllib.request.Request(self.base + path, data=body, method=method, headers={"Content-Type": content})
         try:
-            with self.opener.open(req, timeout=30) as response:
+            with self.opener.open(req, timeout=self.timeout) as response:
                 raw = response.read(2 << 20)
                 return json.loads(raw) if raw else None
         except urllib.error.HTTPError as error:
@@ -146,10 +147,12 @@ def require_isolation(environ):
         raise ValueError("Use scripts/evaluate.ps1: owned evaluation environment required")
     provider = environ.get("EVAL_PROVIDER", "fake")
     expected = {"CHAT_PROVIDER": provider, "EMBEDDING_PROVIDER": provider, "DATABASE_URL": "postgres://docmind:eval_local@postgres:5432/docmind_eval?sslmode=disable"}
-    if provider not in ("fake", "yandex") or any(environ.get(k) != v for k, v in expected.items()):
+    if provider not in ("fake", "local", "yandex") or any(environ.get(k) != v for k, v in expected.items()):
         raise ValueError("Evaluation requires the owned database and matching providers")
-    if provider == "fake" and any(environ.get(k) for k in ("YANDEX_API_KEY", "YANDEX_FOLDER_ID")):
-        raise ValueError("Fake evaluation must not receive credentials")
+    if provider != "yandex" and any(environ.get(k) for k in ("YANDEX_API_KEY", "YANDEX_FOLDER_ID")):
+        raise ValueError("Offline evaluation must not receive credentials")
+    if provider == "local" and (environ.get("OLLAMA_URL"), environ.get("OLLAMA_CHAT_MODEL"), environ.get("OLLAMA_EMBEDDING_MODEL")) != ("http://ollama:11434", "qwen3:1.7b", "qwen3-embedding:0.6b"):
+        raise ValueError("Local evaluation requires the isolated Ollama service and fixed models")
     if provider == "yandex":
         policy = {"EVAL_ALLOW_PAID_CALLS": "yes", "EVAL_MAX_CALLS": "30", "EVAL_RUN_BUDGET_RUB": "10", "AI_DAILY_BUDGET_RUB": "10", "WORKER_MAX_ATTEMPTS": "1",
                   "EMBEDDING_REVISION": "latest", "EMBEDDING_SPACE_EPOCH": "", "AI_CHAT_INPUT_RUB_PER_1K": "0.5",
@@ -226,11 +229,14 @@ def main():
                              "chat_model": "fake" if provider == "fake" else "aliceai-llm",
                              "embedding_revision": "latest" if provider == "yandex" else None, "embedding_dimensions": 256,
                              "top_k": 5, "split": args.split, "chunking": "unchanged: 1000/200 runes", "base_url": "http://api:8080"}}
+    local = provider == "local"
+    if local:
+        manifest["settings"].update(embedding_model=os.environ["OLLAMA_EMBEDDING_MODEL"], chat_model=os.environ["OLLAMA_CHAT_MODEL"])
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-    client, rows = Client("http://api:8080"), []
+    client, rows = Client("http://api:8080", timeout=200 if local else 30), []
 
     def search(question, ids):
-        result = subprocess.run(["/docmind-search", "-question", question, "-documents", ",".join(ids), "-top-k", "5"], capture_output=True, text=True, timeout=40)
+        result = subprocess.run(["/docmind-search", "-question", question, "-documents", ",".join(ids), "-top-k", "5"], capture_output=True, text=True, timeout=70 if local else 40)
         if result.returncode:
             raise RuntimeError("Search CLI exited " + str(result.returncode) + ": " + result.stderr[:300])
         return json.loads(result.stdout)["matches"]
@@ -268,7 +274,7 @@ def main():
                 if provider == "yandex":
                     check_pilot_usage(client.call("GET", "/api/v1/usage"), initial_usage["day_utc"], len(case["documents"]) + 3)
                 row = evaluate_case(case, client, search, "eval-" + run + "-" + case["id"] + "-",
-                                    paid_guard=guard if provider == "yandex" else None)
+                                    timeout=310 if local else 60, paid_guard=guard if provider == "yandex" else None)
                 if provider == "yandex":
                     try:
                         row["usage_after_case"] = client.call("GET", "/api/v1/usage")
@@ -290,8 +296,8 @@ def main():
         manifest.update(finished_at=utc_now(), fatal_error=fatal, completed_cases=len(rows))
         try:
             manifest["usage"] = client.call("GET", "/api/v1/usage")
-            if provider == "fake" and manifest["usage"]["calls"] != 0:
-                manifest["fatal_error"] = "Fake evaluation unexpectedly recorded paid attempts"
+            if provider != "yandex" and manifest["usage"]["calls"] != 0:
+                manifest["fatal_error"] = "Offline evaluation unexpectedly recorded paid attempts"
             if provider == "yandex" and manifest["usage"]["calls"] > 30:
                 manifest["fatal_error"] = "Paid pilot exceeded request-count policy"
             if provider == "yandex":

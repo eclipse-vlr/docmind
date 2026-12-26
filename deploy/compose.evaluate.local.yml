@@ -1,0 +1,45 @@
+# Offline only. Mount the preloaded weights without access to the working API.
+x-local: &local
+  CHAT_PROVIDER: local
+  EMBEDDING_PROVIDER: local
+  OLLAMA_URL: http://ollama:11434
+  OLLAMA_CHAT_MODEL: qwen3:1.7b
+  OLLAMA_EMBEDDING_MODEL: qwen3-embedding:0.6b
+  EMBEDDING_HTTP_TIMEOUT: 60s
+  CHAT_HTTP_TIMEOUT: 120s
+  QUESTION_TIMEOUT: 185s
+  HTTP_WRITE_TIMEOUT: 195s
+  WORKER_JOB_TIMEOUT: 5m
+  WORKER_LEASE_DURATION: 6m
+services:
+  ollama:
+    image: ollama/ollama@sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06
+    restart: "no"
+    environment:
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+    volumes: [weights:/root/.ollama:ro]
+    healthcheck:
+      test: ["CMD-SHELL", "ollama show qwen3:1.7b >/dev/null && ollama show qwen3-embedding:0.6b >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+  api:
+    environment: *local
+    depends_on:
+      ollama:
+        condition: service_healthy
+  worker:
+    environment: *local
+    depends_on:
+      ollama:
+        condition: service_healthy
+  evaluate:
+    environment:
+      <<: *local
+      EVAL_PROVIDER: local
+volumes:
+  weights:
+    external: true
+    name: docmind_ollama_models

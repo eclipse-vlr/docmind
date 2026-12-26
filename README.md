@@ -254,6 +254,8 @@ docker build --target test .
 pwsh -NoProfile -File scripts/evaluate.ps1
 ```
 
+Для оценки на локальной Qwen3 добавьте `-LocalModel`. Модели должны быть [загружены заранее](testdata/README.md). Платные API не используются.
+
 На [`f336373`](https://github.com/eclipse-vlr/docmind/commit/f3363736fb8bc2e64b2145a99bb2d1f1bbdf9aeb)
 прошли 10 тестов интерфейса и [CI](https://github.com/eclipse-vlr/docmind/actions/runs/49456145522):
 Go с детектором гонок и PostgreSQL, smoke и бесплатная оценка RAG на 33

@@ -355,6 +355,15 @@ class Oracles(unittest.TestCase):
             self.assertFalse({c[field] for c in cases} & {c[field] for c in fresh})
         self.assertFalse({d for c in cases for d in c["documents"]} & {d for c in fresh for d in c["documents"]})
 
+    def test_local_requires_fixed_models_and_internal_endpoint(self):
+        env = dict(EVAL_RUN_ID="docmind-eval-abc", EVAL_PROVIDER="local", CHAT_PROVIDER="local", EMBEDDING_PROVIDER="local",
+                   DATABASE_URL="postgres://docmind:eval_local@postgres:5432/docmind_eval?sslmode=disable",
+                   OLLAMA_URL="http://ollama:11434", OLLAMA_CHAT_MODEL="qwen3:1.7b", OLLAMA_EMBEDDING_MODEL="qwen3-embedding:0.6b")
+        self.assertEqual(require_isolation(env), "docmind-eval-abc")
+        for key in ("OLLAMA_URL", "OLLAMA_CHAT_MODEL", "OLLAMA_EMBEDDING_MODEL", "YANDEX_API_KEY", "CHAT_PROVIDER"):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                require_isolation(dict(env, **{key: "unexpected"}))
+
     def test_paid_or_working_database_is_rejected(self):
         env = {"EVAL_RUN_ID": "docmind-eval-abc", "CHAT_PROVIDER": "fake", "EMBEDDING_PROVIDER": "fake", "DATABASE_URL": "postgres://docmind:eval_local@postgres:5432/docmind_eval?sslmode=disable"}
         self.assertEqual(require_isolation(env), "docmind-eval-abc")
@@ -393,6 +402,34 @@ class StubClient:
         if self.fail_api:
             raise RuntimeError("HTTP 503 at POST /api/v1/questions")
         return {"answer": "7 дней и 30 дней", "sources": []}
+
+
+class PairedReports(unittest.TestCase):
+    def test_require_complete_matching_cases_and_report_timings(self):
+        from compare_eval import compare
+
+        row = evaluate_case(fixture(), StubClient(), lambda q, ids: [], "eval-test-")
+        row["answer_api_seconds"] = 0.125
+        meta = dict(case_ids=[row["id"]], completed_cases=1, fatal_error=None,
+                    dataset_sha256="same", settings={}, usage={}, run_id="run")
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b = Path(tmp) / "a", Path(tmp) / "b"
+            for folder in (a, b):
+                folder.mkdir()
+                (folder / "manifest.json").write_text(json.dumps(meta))
+                (folder / "results.jsonl").write_text(json.dumps(row))
+            report = compare(a, b)
+            self.assertEqual(report["pairs"], 1)
+            self.assertEqual(report["after"]["all"]["answer_api_p95_seconds"], 0.125)
+            self.assertEqual(report["changes"]["regressed"], [])
+            (b / "results.jsonl").write_text(json.dumps(dict(row, status="pass")))
+            self.assertEqual(compare(a, b)["changes"]["improved"], [row["id"]])
+            self.assertEqual(compare(b, a)["changes"]["regressed"], [row["id"]])
+            for invalid in [[], [row, row], [dict(row, question="different")],
+                            [dict(row, errors=["timeout"])], [dict(row, answer_api_seconds=-1)]]:
+                (b / "results.jsonl").write_text("\\n".join(map(json.dumps, invalid)))
+                with self.assertRaises(ValueError):
+                    compare(a, b)
 
 
 class Runner(unittest.TestCase):
