@@ -132,7 +132,8 @@ func TestSlowJobYieldsWithoutLosingProgress(t *testing.T) {
 		<-ctx.Done()
 		return (llm.Fake{}).Embed(context.Background(), texts)
 	}}
-	if err := checkpointWorker(t, f, ingestion.TextParser{}, p, 50*time.Millisecond).Step(ctx); err != nil {
+	// Allow database setup to finish before the provider waits for cancellation.
+	if err := checkpointWorker(t, f, ingestion.TextParser{}, p, time.Second).Step(ctx); err != nil {
 		t.Fatal(err)
 	}
 	var attempts, n int
