@@ -91,6 +91,12 @@ func TestAccountIsolation(t *testing.T) {
 	if err = f.repo.SaveAnswer(other, "Document", []string{a.ID}, result); !errors.Is(err, documents.ErrNotFound) {
 		t.Fatal(err)
 	}
+	if err := f.repo.RequeueDocument(ctx, b.ID); !errors.Is(err, documents.ErrNotFound) {
+		t.Fatal("cross-account reindex", err)
+	}
+	if err := f.repo.RequeueDocument(other, b.ID); err != nil {
+		t.Fatal(err)
+	}
 	req := usage.Request{Kind: "chat", Reserved: 100, InputRate: 2, OutputRate: 3}
 	id, err := f.repo.ReserveUsage(other, 100, req)
 	if err != nil {

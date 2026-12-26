@@ -1,7 +1,14 @@
 // Package identity carries the authenticated account to storage and billing.
 package identity
 
-import "context"
+import (
+	"context"
+	"regexp"
+)
+
+var accountName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
+
+func ValidName(name string) bool { return accountName.MatchString(name) }
 
 const Owner = "owner"
 

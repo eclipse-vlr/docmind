@@ -6,7 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
-	"regexp"
+
 	"strings"
 
 	"docmind/internal/identity"
@@ -14,8 +14,6 @@ import (
 
 // Accounts maps stable account names to digests of random access keys.
 type Accounts map[string][sha256.Size]byte
-
-var accountName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 
 func ParseAccounts(raw string) (Accounts, error) {
 	if raw == "" {
@@ -28,7 +26,7 @@ func ParseAccounts(raw string) (Accounts, error) {
 		name, value, ok := strings.Cut(entry, ":")
 		digest, err := hex.DecodeString(value)
 		_, duplicate := users[name]
-		if !ok || !accountName.MatchString(name) || duplicate || err != nil || len(digest) != sha256.Size {
+		if !ok || !identity.ValidName(name) || duplicate || err != nil || len(digest) != sha256.Size {
 			return nil, invalid
 		}
 		hash := [sha256.Size]byte(digest)

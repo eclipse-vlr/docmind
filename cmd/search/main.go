@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"docmind/internal/config"
+	"docmind/internal/identity"
 	"docmind/internal/llm"
 	"docmind/internal/rag"
 	"docmind/internal/storage/postgres"
@@ -27,7 +28,11 @@ func run() error {
 	question := flag.String("question", "", "search query")
 	ids := flag.String("documents", "", "comma-separated document UUIDs")
 	k := flag.Int("top-k", 5, "number of fragments (1-20)")
+	account := flag.String("account", identity.Owner, "account owning the documents")
 	flag.Parse()
+	if !identity.ValidName(*account) {
+		return errors.New("invalid -account name")
+	}
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
 		return err
@@ -36,7 +41,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(identity.WithAccount(context.Background(), *account), 30*time.Second)
 	defer cancel()
 	db, err := postgres.Open(ctx, cfg.DatabaseURL, cfg.DBTimeout)
 	if err != nil {

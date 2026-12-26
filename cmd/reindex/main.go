@@ -9,6 +9,7 @@ import (
 
 	"docmind/internal/config"
 	"docmind/internal/documents"
+	"docmind/internal/identity"
 	"docmind/internal/storage/postgres"
 )
 
@@ -21,7 +22,11 @@ func main() {
 
 func run() error {
 	id := flag.String("document", "", "document UUID to reindex")
+	account := flag.String("account", identity.Owner, "account owning the document")
 	flag.Parse()
+	if !identity.ValidName(*account) {
+		return errors.New("invalid -account name")
+	}
 	if !documents.ValidID(*id) {
 		return errors.New("a valid -document UUID is required")
 	}
@@ -39,7 +44,7 @@ func run() error {
 	if err := db.SchemaReady(ctx); err != nil {
 		return errors.New("reindex schema not ready; run migrations")
 	}
-	if err := db.RequeueDocument(ctx, *id); err != nil {
+	if err := db.RequeueDocument(identity.WithAccount(ctx, *account), *id); err != nil {
 		if errors.Is(err, documents.ErrNotFound) {
 			return documents.ErrNotFound
 		}
