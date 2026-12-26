@@ -224,7 +224,7 @@ def main():
                 "dataset_version": "documents-v2/annotations-v4", "dataset_sha256": hashlib.sha256(args.dataset.read_bytes()).hexdigest(), "case_ids": [c["id"] for c in cases],
                 "python_version": platform.python_version(),
                 "planned_max_calls": planned_calls,
-                "settings": {"embedding_provider": provider, "chat_provider": provider,
+                "settings": {"search_mode": os.environ.get("SEARCH_MODE", "vector"), "embedding_provider": provider, "chat_provider": provider,
                              "embedding_model": "fake-hash-v2-256" if provider == "fake" else "yandex:text-embeddings-v2:256",
                              "chat_model": "fake" if provider == "fake" else "aliceai-llm",
                              "embedding_revision": "latest" if provider == "yandex" else None, "embedding_dimensions": 256,

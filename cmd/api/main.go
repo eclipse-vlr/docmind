@@ -93,7 +93,9 @@ func run() error {
 	}
 	defer files.Close()
 	service := documents.NewService(db, files)
-	questions := rag.NewQuestions(rag.NewSearcher(db, embeddings), chat)
+	searcher := rag.NewSearcher(db, embeddings)
+	searcher.Hybrid = cfg.HybridSearch
+	questions := rag.NewQuestions(searcher, chat)
 	cleanupCtx, cancelCleanup := context.WithCancel(context.Background())
 	cleanupDone := make(chan struct{})
 	go func() {

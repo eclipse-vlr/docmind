@@ -4,6 +4,7 @@ x-environment: &environment
   DATABASE_URL: postgres://docmind:eval_local@postgres:5432/docmind_eval?sslmode=disable
   STORAGE_DIR: /data/documents
   HTTP_ADDR: ':8080'
+  SEARCH_MODE: ${EVAL_SEARCH_MODE:-vector}
   CHAT_PROVIDER: fake
   EMBEDDING_PROVIDER: fake
   YANDEX_API_KEY: ''

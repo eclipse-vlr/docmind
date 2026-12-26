@@ -1,6 +1,7 @@
 # Add to docker-compose.yml with --env-file .env.example and a separate project.
 name: docmind-local
 x-local: &local
+  SEARCH_MODE: ${SEARCH_MODE:-vector}
   CHAT_PROVIDER: local
   EMBEDDING_PROVIDER: local
   OLLAMA_URL: http://ollama:11434

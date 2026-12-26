@@ -1,6 +1,7 @@
 param(
     [string]$ReportDir,
     [ValidateSet('all', 'development', 'holdout')][string]$Split = 'all',
+    [ValidateSet("vector", "hybrid")][string]$SearchMode = "vector",
     [switch]$KeepResources,
     [switch]$LocalModel,
     [switch]$YandexPilot,
@@ -26,9 +27,10 @@ foreach ($resource in @('container', 'volume', 'network')) {
     if ($LASTEXITCODE -ne 0 -or $existing) { throw "Cannot establish exclusive ownership of $resource resources" }
 }
 New-Item -ItemType Directory -Path $ReportDir -Force | Out-Null
-$names = @('EVAL_RUN_ID', 'EVAL_CODE_SHA', 'EVAL_CODE_DIRTY', 'EVAL_REPORT_DIR', 'EVAL_SPLIT', 'EVAL_YANDEX_API_KEY', 'EVAL_YANDEX_FOLDER_ID')
+$names = @('EVAL_SEARCH_MODE','EVAL_RUN_ID', 'EVAL_CODE_SHA', 'EVAL_CODE_DIRTY', 'EVAL_REPORT_DIR', 'EVAL_SPLIT', 'EVAL_YANDEX_API_KEY', 'EVAL_YANDEX_FOLDER_ID')
 $saved = @{}
 foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
+$env:EVAL_SEARCH_MODE = $SearchMode.ToLowerInvariant()
 $env:EVAL_RUN_ID = $project
 $env:EVAL_CODE_SHA = (& git -C $repo rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0) { throw 'Cannot identify code version' }

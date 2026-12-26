@@ -54,7 +54,9 @@ func run() error {
 	if err := db.SchemaReady(ctx); err != nil {
 		return errors.New("search schema not ready; run migrations")
 	}
-	matches, err := rag.NewSearcher(db, provider).Search(ctx, *question, strings.Split(*ids, ","), *k)
+	searcher := rag.NewSearcher(db, provider)
+	searcher.Hybrid = cfg.HybridSearch
+	matches, err := searcher.Search(ctx, *question, strings.Split(*ids, ","), *k)
 	if err != nil {
 		return err
 	}

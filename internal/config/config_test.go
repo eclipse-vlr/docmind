@@ -7,6 +7,17 @@ import (
 	"time"
 )
 
+func TestSearchMode(t *testing.T) {
+	for _, mode := range []string{"", "vector", "hybrid", "typo"} {
+		cfg, err := Load(func(k string) string {
+			return map[string]string{"DATABASE_URL": "postgres://test", "SEARCH_MODE": mode}[k]
+		})
+		if (err != nil) != (mode == "typo") || cfg.HybridSearch != (mode == "hybrid") {
+			t.Fatal(mode, err)
+		}
+	}
+}
+
 func TestLoadDefaults(t *testing.T) {
 	cfg, err := Load(func(key string) string {
 		if key == "DATABASE_URL" {
