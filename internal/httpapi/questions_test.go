@@ -152,6 +152,35 @@ func TestQuestionHTTPTimeoutAndMethods(t *testing.T) {
 	}
 }
 
+func TestAdmissionCancellationAndCapacity(t *testing.T) {
+	h := questionHandlers{slots: make(chan struct{}, 1), waiting: make(chan struct{}, 1)}
+	h.slots <- struct{}{}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := h.acquire(ctx); err != context.Canceled || len(h.waiting) != 0 {
+		t.Fatal(err)
+	}
+	h.waiting <- struct{}{}
+	if err := h.acquire(context.Background()); err != rag.ErrUnavailable {
+		t.Fatal(err)
+	}
+	<-h.waiting
+	result := make(chan error, 1)
+	go func() { result <- h.acquire(context.Background()) }()
+	deadline := time.After(time.Second)
+	for len(h.waiting) == 0 {
+		select {
+		case <-deadline:
+			t.Fatal("request did not queue")
+		case <-time.After(time.Millisecond):
+		}
+	}
+	<-h.slots
+	if err := <-result; err != nil || len(h.waiting) != 0 || len(h.slots) != 1 {
+		t.Fatal(err)
+	}
+}
+
 func TestQuestionHTTPAdmissionIsBounded(t *testing.T) {
 	entered := make(chan struct{}, 2)
 	release := make(chan struct{})

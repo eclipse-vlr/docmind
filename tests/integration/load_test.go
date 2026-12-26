@@ -152,7 +152,7 @@ func TestLocalLoad(t *testing.T) {
 			}
 		}
 		report(fmt.Sprintf("questions clients=%d statuses=%v", clients, codes), times, questions)
-		if codes[200]+codes[503] != questions || clients == 2 && codes[200] != questions {
+		if codes[200] != questions {
 			t.Errorf("unexpected responses: %v", codes)
 		}
 	}

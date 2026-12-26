@@ -54,23 +54,50 @@ type questionHandlers struct {
 	timeout time.Duration
 	logger  *slog.Logger
 	slots   chan struct{}
+	waiting chan struct{}
 }
 
 func registerQuestions(mux *http.ServeMux, options *QuestionOptions, logger *slog.Logger) {
-	h := &questionHandlers{history: options.History, service: options.Service, timeout: options.Timeout, logger: logger, slots: make(chan struct{}, 2)}
+	h := &questionHandlers{history: options.History, service: options.Service, timeout: options.Timeout, logger: logger, slots: make(chan struct{}, 2), waiting: make(chan struct{}, 6)}
 	mux.HandleFunc("POST /api/v1/questions", h.ask)
 }
 
-func (h *questionHandlers) ask(w http.ResponseWriter, r *http.Request) {
+// Absorb short bursts without increasing provider concurrency or retrying paid requests.
+func (h *questionHandlers) acquire(ctx context.Context) error {
 	select {
 	case h.slots <- struct{}{}:
-		defer func() { <-h.slots }()
+		return nil
 	default:
-		h.fail(w, r, rag.ErrUnavailable)
-		return
 	}
+	select {
+	case h.waiting <- struct{}{}:
+		defer func() { <-h.waiting }()
+	default:
+		return rag.ErrUnavailable
+	}
+	timer := time.NewTimer(500 * time.Millisecond)
+	defer timer.Stop()
+	select {
+	case h.slots <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return rag.ErrUnavailable
+	}
+}
+
+func (h *questionHandlers) ask(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), h.timeout)
 	defer cancel()
+	if err := h.acquire(ctx); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	defer func() { <-h.slots }()
+	if ctx.Err() != nil {
+		return
+	}
 	mediaType, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" || r.Header.Get("Content-Encoding") != "" || (params["charset"] != "" && !strings.EqualFold(params["charset"], "utf-8")) {
 		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Use application/json with UTF-8 encoding")
