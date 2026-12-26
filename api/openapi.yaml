@@ -544,7 +544,7 @@
         "summary": "Базовые HTTP-метрики Prometheus",
         "responses": {
           "200": {
-            "description": "Счётчик запросов и summary времени (count/sum), без квантилей. /metrics исключён из измерений.",
+            "description": "Счётчик запросов и summary времени (count/sum), без квантилей. /metrics исключён из измерений. Метрики docmind_ai_ingestion_* показывают состояние очереди, docmind_ai_day_* — общие расходы, резерв и лимит за сутки UTC в нанорублях. При включённой авторизации доступ только у owner.",
             "content": {
               "text/plain": {
                 "schema": {

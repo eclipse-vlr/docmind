@@ -199,6 +199,28 @@ pwsh -NoProfile -File scripts/local.ps1 -Stop
 облачные функции Ollama. Для медленного CPU используйте тайм-ауты из
 [конфигурации стенда](deploy/compose.local.yml).
 
+## Нагрузка и мониторинг
+
+Владелец видит в `/metrics` очередь, активные задачи и ошибки
+(`docmind_ai_ingestion_queued`, `_processing`, `_failed`).
+Суточные расходы, резерв и лимит — `docmind_ai_day_{estimated,reserved,limit}_nanorub`.
+Делите значения на миллиард для перевода в рубли. При
+`docmind_ai_day_initialized 0` дневная запись ещё не создана.
+
+Для замера задайте `TEST_DATABASE_URL` для отдельной тестовой PostgreSQL
+с pgvector. В PowerShell выполните:
+
+```powershell
+$env:DOCMIND_LOAD = '1'
+go test -count=1 -v ./tests/integration -run TestLocalLoad
+```
+
+Пример на Windows с БД в Docker и `fake`. Один worker обработал 20 TXT
+по 2,4 КБ. От постановки в очередь до готовности p95 составил 2,43 с.
+При двух клиентах прошли 80 из 80 вопросов (p95 27 мс), при восьми —
+20 из 80 (p95 36 мс). Остальные 60 получили HTTP 503. API допускает два
+одновременных вопроса. Задержки рассчитаны по успешным ответам без вызовов LLM.
+
 ## Проверки
 
 Для локальных команд нужны Node.js, Docker и PowerShell 7:
