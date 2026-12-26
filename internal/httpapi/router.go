@@ -35,7 +35,7 @@ func NewHandler(ready func(context.Context) error, dbTimeout time.Duration, logg
 		}
 		metrics.ServeHTTP(w, r)
 	})
-	registerWorkspace(mux)
+	registerWorkspace(mux, false)
 	if questions != nil && questions.Retry != nil {
 		registerRetry(mux, questions.Retry, dbTimeout)
 	}

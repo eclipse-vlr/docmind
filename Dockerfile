@@ -50,5 +50,14 @@ COPY testdata /eval/testdata
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 ENTRYPOINT ["python", "/eval/scripts/evaluate.py"]
 
+FROM source AS demo-build
+RUN CGO_ENABLED=0 go build -trimpath -o /out/demo ./cmd/demo
+
+FROM scratch AS demo
+COPY --from=demo-build /out/demo /demo
+USER 65532:65532
+EXPOSE 8080
+ENTRYPOINT ["/demo"]
+
 # Preserve the existing default docker build target.
 FROM runtime AS final

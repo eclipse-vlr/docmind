@@ -1,5 +1,6 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
+const demoMode = document.body?.dataset?.demo === "true";
 const state = {
   documents: [],
   selected: new Set(),
@@ -19,6 +20,7 @@ const statuses = {
   failed: "Ошибка обработки",
 };
 const errors = {
+  demo_limit: "Лимит демо исчерпан. Попробуйте через минуту.",
   not_failed: "Состояние документа изменилось. Обновите список.",
   retry_unavailable: "Не удалось поставить документ в очередь.",
   source_missing: "Файл удалён или индекс изменился. Эта ссылка устарела.",
@@ -84,7 +86,11 @@ async function readAnswerStream(body, question, signal) {
       if (part.done) break;
     }
     if (pending || !done || !text) throw new Error();
-    return { answer: text, sources: done.sources, historyFailed: !done.saved };
+    return {
+      answer: text,
+      sources: done.sources,
+      historyFailed: !demoMode && !done.saved,
+    };
   } catch {
     await reader.cancel().catch(() => {});
     signal?.throwIfAborted();
@@ -92,7 +98,9 @@ async function readAnswerStream(body, question, signal) {
       $("answer-title").textContent = "Незавершённый ответ · " + question;
     refreshHistory();
     throw new Error(
-      "Передача прервалась. Ответ не завершён. Проверьте историю перед повторным запросом.",
+      demoMode
+        ? "Ответ не завершён. Попробуйте ещё раз."
+        : "Передача прервалась. Ответ не завершён. Проверьте историю перед повторным запросом.",
     );
   } finally {
     reader.releaseLock();
@@ -329,6 +337,8 @@ async function refreshDocuments() {
         }
         // An upload/delete requested a newer snapshot; discard this response.
         if (state.reloadRequested) continue;
+        if (demoMode && !state.documents.length)
+          for (const id of documents.keys()) state.selected.add(id);
         state.documents = [...documents.values()];
         state.hasMore = hasMore;
         const ready = new Set(
@@ -662,6 +672,19 @@ async function connection() {
     $("connection").textContent = "Нет связи с БД";
     $("connection").classList.remove("online");
   }
+}
+if (demoMode) {
+  $("account").textContent = "Демо";
+  $("file").disabled = true;
+  $("question").value = "Когда начинается регистрация?";
+  document.querySelector(".library-help").textContent =
+    "Два вымышленных документа. Выберите один или оба.";
+  document.querySelector(".library-note").textContent =
+    "Только чтение. Вопросы не сохраняются.";
+  document.querySelector(".desk-intro p").textContent =
+    "Поиск по совпадению слов. До 30 вопросов в минуту на всё демо. Не вводите личные данные.";
+  document.querySelector("#empty-answer p").textContent =
+    "Попробуйте готовый вопрос или спросите, где находится вход.";
 }
 loadDocuments();
 connection();
