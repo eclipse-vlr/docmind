@@ -70,14 +70,16 @@ func (s *Store) SearchChunks(ctx context.Context, ids []string, model string, ve
 		// the response for diagnostics. Never expand the authorized document set.
 		args = append(args, lexical)
 		query = `WITH pool AS MATERIALIZED (` + candidates + `),
- terms AS (SELECT string_agg(quote_literal(term), ' | ')::tsquery AS q
- FROM unnest(tsvector_to_array(to_tsvector('russian', $6::text))) term),
+ terms AS (SELECT tsvector_to_array(to_tsvector('russian', $6::text)) AS words),
  semantic AS (SELECT chunk,row_number() OVER (ORDER BY distance,doc,ordinal) AS pos
  FROM pool ORDER BY distance,doc,ordinal LIMIT 40),
- scores AS (SELECT chunk,doc,ordinal,ts_rank_cd(to_tsvector('russian', content),q) AS score
- FROM pool CROSS JOIN terms WHERE q IS NOT NULL),
- keywords AS (SELECT chunk,row_number() OVER (ORDER BY score DESC,doc,ordinal) AS pos
- FROM scores WHERE score>0 ORDER BY score DESC,doc,ordinal LIMIT 40),
+ -- Count unique matching lexemes. Repeated headings must not multiply a term's weight.
+ scores AS (SELECT chunk,doc,ordinal,distance,
+   (SELECT count(*) FROM unnest(tsvector_to_array(to_tsvector('russian', content))) AS word
+    WHERE word=ANY(terms.words)) AS score
+ FROM pool CROSS JOIN terms),
+ keywords AS (SELECT chunk,row_number() OVER (ORDER BY score DESC,distance,doc,ordinal) AS pos
+ FROM scores WHERE score>0 ORDER BY score DESC,distance,doc,ordinal LIMIT 40),
  ranks AS (SELECT chunk,sum(1.0/(60+pos)) AS relevance FROM
  (SELECT * FROM semantic UNION ALL SELECT * FROM keywords) hits GROUP BY chunk)
  SELECT doc,chunk,page_number,content,distance FROM ranks JOIN pool USING(chunk)

@@ -11,6 +11,27 @@ import (
 	"docmind/internal/rag"
 )
 
+func TestHybridDoesNotRewardRepeatedHeadings(t *testing.T) {
+	f := setup(t)
+	ctx := t.Context()
+	const text = "Оплата доставки 500 рублей"
+	a := queuedDocument(t, f, text)
+	b := queuedDocument(t, f, "Оплата доставки. Оплата доставки. Оплата доставки.")
+	for range 2 {
+		if err := worker(t, f, ingestion.TextParser{}).Step(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	vectors, err := (llm.Fake{}).Embed(ctx, []string{text})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.repo.SearchChunks(ctx, []string{a.ID, b.ID}, (llm.Fake{}).Model(), vectors[0], 1, "оплата доставки")
+	if err != nil || len(got) != 1 || got[0].DocumentID != a.ID {
+		t.Fatalf("repeated heading displaced semantic match: %v %v", got, err)
+	}
+}
+
 func TestHybridReranksWithinSelectedLibrary(t *testing.T) {
 	f := setup(t)
 	ctx := t.Context()
