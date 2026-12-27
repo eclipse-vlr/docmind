@@ -9,6 +9,17 @@ from evaluation import summarize
 
 def read_run(directory):
     meta = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
+    # The evaluator writes its manifest before the runner shuts down the stack.
+    # Complete rows alone do not prove the run or its cleanup succeeded.
+    try:
+        env = json.loads((directory / "environment.json").read_text(encoding="utf-8-sig"))
+        cleanup = json.loads((directory / "cleanup.json").read_text(encoding="utf-8"))
+    except FileNotFoundError as error:
+        raise ValueError(f"Missing final run reports: {directory}") from error
+    if (env.get("project") != meta["run_id"] or env.get("exit_code") != 0
+            or env.get("resource_cleanup") is not True
+            or cleanup.get("errors") != [] or cleanup.get("remaining") != []):
+        raise ValueError(f"Failed run or incomplete cleanup: {directory}")
     rows = [json.loads(line) for line in (directory / "results.jsonl").read_text(encoding="utf-8").splitlines()]
     ids = [row["id"] for row in rows]
     if (not rows or len(set(ids)) != len(rows) or ids != meta["case_ids"]

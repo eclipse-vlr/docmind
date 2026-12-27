@@ -405,6 +405,39 @@ class StubClient:
 
 
 class PairedReports(unittest.TestCase):
+    def write_run(self, folder, row):
+        folder.mkdir()
+        meta = dict(case_ids=[row["id"]], completed_cases=1, fatal_error=None,
+                    dataset_sha256="same", settings={}, usage={}, run_id="run")
+        (folder / "manifest.json").write_text(json.dumps(meta))
+        (folder / "results.jsonl").write_text(json.dumps(row))
+        (folder / "environment.json").write_text(json.dumps(dict(project="run", exit_code=0, resource_cleanup=True)))
+        (folder / "cleanup.json").write_text(json.dumps(dict(errors=[], remaining=[])))
+
+    def test_require_successful_cleanup_of_the_same_run(self):
+        from compare_eval import compare
+
+        row = evaluate_case(fixture(), StubClient(), lambda q, ids: [], "eval-test-")
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b = Path(tmp) / "a", Path(tmp) / "b"
+            self.write_run(a, row)
+            self.write_run(b, row)
+            for name, changes in [
+                ("environment.json", {"project": "other"}),
+                ("environment.json", {"exit_code": 1}),
+                ("environment.json", {"resource_cleanup": False}),
+                ("cleanup.json", {"remaining": ["doc"]}),
+                ("cleanup.json", {"errors": ["timeout"]}),
+            ]:
+                data = json.loads((a / name).read_text())
+                (b / name).write_text(json.dumps({**data, **changes}))
+                with self.assertRaises(ValueError):
+                    compare(a, b)
+                (b / name).write_text(json.dumps(data))
+            (b / "environment.json").unlink()
+            with self.assertRaises(ValueError):
+                compare(a, b)
+
     def test_second_fragment_can_move_without_changing_status_or_first_rank(self):
         from compare_eval import compare
 
@@ -415,14 +448,10 @@ class PairedReports(unittest.TestCase):
         later = copy.deepcopy(row)
         later["retrieved"].insert(1, match(row["document_ids"][0], "Содержание"))
         later["retrieval"] = evidence_metrics(fixture(), later["retrieved"], row["document_ids"])
-        meta = dict(case_ids=[row["id"]], completed_cases=1, fatal_error=None,
-                    dataset_sha256="same", settings={}, usage={}, run_id="run")
         with tempfile.TemporaryDirectory() as tmp:
             a, b = Path(tmp) / "a", Path(tmp) / "b"
             for folder, result in ((a, row), (b, later)):
-                folder.mkdir()
-                (folder / "manifest.json").write_text(json.dumps(meta))
-                (folder / "results.jsonl").write_text(json.dumps(result))
+                self.write_run(folder, result)
             report = compare(a, b)
             self.assertEqual(report["changes"]["regressed"], [])
             self.assertEqual(report["rank_changes"], {"conflict": {"before": [1, 2], "after": [1, 3]}})
@@ -433,14 +462,10 @@ class PairedReports(unittest.TestCase):
 
         row = evaluate_case(fixture(), StubClient(), lambda q, ids: [], "eval-test-")
         row["answer_api_seconds"] = 0.125
-        meta = dict(case_ids=[row["id"]], completed_cases=1, fatal_error=None,
-                    dataset_sha256="same", settings={}, usage={}, run_id="run")
         with tempfile.TemporaryDirectory() as tmp:
             a, b = Path(tmp) / "a", Path(tmp) / "b"
             for folder in (a, b):
-                folder.mkdir()
-                (folder / "manifest.json").write_text(json.dumps(meta))
-                (folder / "results.jsonl").write_text(json.dumps(row))
+                self.write_run(folder, row)
             report = compare(a, b)
             self.assertEqual(report["pairs"], 1)
             self.assertEqual(report["after"]["all"]["answer_api_p95_seconds"], 0.125)
