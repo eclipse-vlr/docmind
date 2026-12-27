@@ -7,10 +7,8 @@ param(
 )
 $ErrorActionPreference='Stop'
 if (!$IsWindows) { throw 'Windows Task Scheduler required' }
-$path=(Resolve-Path -LiteralPath $Destination).Path
-$repo=(Resolve-Path "$PSScriptRoot/..").Path
-if ($path -eq $repo -or $path.StartsWith($repo+'\',[StringComparison]::OrdinalIgnoreCase) -or $path -eq [IO.Path]::GetPathRoot($path)) { throw 'Choose a private directory outside the repository' }
-if (!(Test-Path -LiteralPath $path -PathType Container) -or $path.Contains('"')) { throw 'Invalid backup destination' }
+. "$PSScriptRoot/backup-path.ps1"
+$path=Resolve-DocMindBackupDestination $Destination
 $name="DocMind-backup-$Project"
 $arguments='-NoLogo -NoProfile -NonInteractive -File "{0}" -Project "{1}" -Destination "{2}"' -f (Join-Path $PSScriptRoot 'backup.ps1'),$Project,$path.TrimEnd('\')
 $action=New-ScheduledTaskAction -Execute (Join-Path $PSHOME 'pwsh.exe') -Argument $arguments

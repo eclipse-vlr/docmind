@@ -110,9 +110,8 @@ if ($PSCmdlet.ParameterSetName -eq 'Restore') {
     return
 }
 
-$base=(Resolve-Path -LiteralPath $Destination).Path
-$repo=(Resolve-Path "$PSScriptRoot/..").Path
-if ($base -eq $repo -or $base.StartsWith($repo+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) { throw 'Choose a private destination outside the repository' }
+. "$PSScriptRoot/backup-path.ps1"
+$base=Resolve-DocMindBackupDestination $Destination
 function Save-DocMindBackup {
     $db=Get-DocMindContainer postgres
     $api=Get-DocMindContainer api
@@ -140,7 +139,9 @@ function Save-DocMindBackup {
         if ($running.Count) { docker start @running | Out-Null }
     }
     Test-Documents "$tmp/files" $inventory
-    @{format=1; created_utc=$point; project=$Project; api_image=$api.Image; worker_image=$worker.Image; inventory=$inventory; dump=(Get-FileHash "$tmp/db.dump").Hash} |
+    $dumpHash=(Get-FileHash -LiteralPath "$tmp/db.dump").Hash
+    if (!$dumpHash) { throw 'Cannot verify database dump' }
+    @{format=1; created_utc=$point; project=$Project; api_image=$api.Image; worker_image=$worker.Image; inventory=$inventory; dump=$dumpHash} |
         ConvertTo-Json -Depth 8 | Set-Content -LiteralPath "$tmp/manifest.json" -Encoding utf8
     [IO.Directory]::Move($tmp,$target)
     Write-Output $target

@@ -12,6 +12,23 @@ $dump=Join-Path $root 'db.dump'
 $entry=[ordered]@{id=$id;bytes=4;mime='text/plain';hash=$null;checksum='bad'}
 $manifest=@{format=1;dump=(Get-FileHash $dump).Hash;inventory=@{files=@($entry)}}
 function docker { throw 'Preflight unexpectedly invoked Docker' }
+. "$PSScriptRoot/../scripts/backup-path.ps1"
+$brackets=[IO.Directory]::CreateDirectory("$root/private[1]")
+if ((Resolve-DocMindBackupDestination $brackets.FullName) -ne $brackets.FullName) { throw 'Changed literal path' }
+$repo=[IO.Directory]::CreateDirectory("$root/repo")
+[IO.Directory]::CreateDirectory("$repo/.git") | Out-Null
+[IO.Directory]::CreateDirectory("$repo/subdir") | Out-Null
+$linkType=if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }
+$link=New-Item -ItemType $linkType -Path "$root/alias" -Target $repo.FullName
+foreach ($path in "$PSScriptRoot/..","$repo/subdir","$link/subdir") {
+    try {
+        & $scriptPath -Destination $path
+        throw 'Accepted a repository destination'
+    } catch {
+        if ($_.Exception.Message -notlike '*outside the repository*') { throw }
+    }
+}
+Write-Output 'PASS literal destination and repository exclusions'
 function Assert-Rejected([string]$message,[string]$project='dmrestoretest01') {
     $manifest | ConvertTo-Json -Depth 6 | Set-Content "$root/manifest.json"
     try {
