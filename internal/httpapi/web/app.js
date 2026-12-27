@@ -133,6 +133,8 @@ async function request(url, options = {}, question) {
     try {
       code = (await response.json()).error?.code;
     } catch {}
+    if (code === "not_found" && url.startsWith("/api/v1/users/"))
+      throw new Error("Пользователь не найден. Обновите список.");
     throw new Error(
       errors[code] ||
         `Запрос не выполнен (${response.status}). Попробуйте ещё раз.`,
@@ -731,9 +733,24 @@ function setupUsers() {
   }
 }
 
+let workspaceIdentity;
 async function connection() {
   try {
     const { model, account, manage_users } = await request("/readyz");
+    // Basic Auth may switch identities while a tab still holds the old library.
+    const identity = { account, admin: !!manage_users };
+    if (
+      workspaceIdentity &&
+      (identity.account !== workspaceIdentity.account ||
+        identity.admin !== workspaceIdentity.admin)
+    ) {
+      $("manage-users").hidden = true;
+      $("user-secret").value = "";
+      if ($("users").open) $("users").close();
+      location.reload();
+      return;
+    }
+    workspaceIdentity = identity;
     if (manage_users && !demoMode) setupUsers();
     if (account) $("account").textContent = "Библиотека · " + account;
     const paid = [];

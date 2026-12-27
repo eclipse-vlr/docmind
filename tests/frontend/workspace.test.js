@@ -38,6 +38,7 @@ function browser(fetchResponse, model, manageUsers = false) {
     setAttribute() {}
     querySelectorAll() { return []; }
     showModal() { this.open = true; }
+    close() { this.open = false; this.onclose?.(); }
     select() { this.focus(); }
     contains(node) {
       return (
@@ -110,8 +111,11 @@ function browser(fetchResponse, model, manageUsers = false) {
   document.createElement = (tag) => new Element(tag);
   const intervals = new Map();
   const requests = [];
+  let reloads = 0;
+  const ready = { status: "ready", model, account: manageUsers ? "owner" : "anna", manage_users: manageUsers };
   const context = vm.createContext({
     document,
+    location: { reload: () => reloads++ },
     navigator: {},
     AbortController,
     AbortSignal,
@@ -125,7 +129,7 @@ function browser(fetchResponse, model, manageUsers = false) {
     confirm: () => true,
     setInterval: (fn, ms) => intervals.set(ms, fn),
     fetch: async (url, options) => {
-      if (url === "/readyz") return response({ status: "ready", model, manage_users: manageUsers });
+      if (url === "/readyz") return response({ ...ready });
       requests.push({ url, options });
       return fetchResponse(url, options);
     },
@@ -135,6 +139,9 @@ function browser(fetchResponse, model, manageUsers = false) {
     document,
     element,
     requests,
+    ready,
+    reloads: () => reloads,
+    reconnect: () => vm.runInContext("connection()", context),
     stream: (body) => {
       context.body = body;
       return vm.runInContext('readAnswerStream(body, "Вопрос")', context);
@@ -189,6 +196,53 @@ test("stream shows partial UTF-8 text and requires a final record", async () => 
   controller.close();
   await assert.rejects(result, /не завершён/);
   assert.match(ui.element("answer-title").textContent, /Незавершённый/);
+});
+
+test("losing owner access clears the visible key and reloads the workspace", async () => {
+  const ui = browser((url) => {
+    if (url === "/api/v1/users") return response([]);
+    if (url === "/api/v1/users/anna") return response({ key: "issued" });
+    return page(url, []);
+  }, undefined, true);
+  await new Promise(setImmediate);
+  const el = ui.element;
+  el("manage-users").onclick();
+  await new Promise(setImmediate);
+  el("user-name").value = "anna";
+  el("new-user").onsubmit({ preventDefault() {} });
+  await new Promise(setImmediate);
+  await ui.reconnect();
+  assert.equal(ui.reloads(), 0);
+  assert.equal(el("user-secret").value, "issued");
+  ui.ready.manage_users = false;
+  await ui.reconnect();
+  assert.equal(el("user-secret").value, "");
+  assert.equal(el("manage-users").hidden, true);
+  assert.equal(el("users").open, false);
+  assert.equal(ui.reloads(), 1);
+});
+
+test("switching between libraries reloads even when neither user is an owner", async () => {
+  const ui = browser((url) => page(url, []));
+  await new Promise(setImmediate);
+  await ui.reconnect();
+  assert.equal(ui.reloads(), 0);
+  ui.ready.account = "boris";
+  await ui.reconnect();
+  assert.equal(ui.reloads(), 1);
+});
+
+test("user rotation errors identify the missing account", async () => {
+  const ui = browser((url) => {
+    if (url === "/api/v1/users") return response([{ name: "anna", active: true }]);
+    if (url === "/api/v1/users/anna") return response({ error: { code: "not_found" } }, 404);
+    return page(url, []);
+  }, undefined, true);
+  await new Promise(setImmediate);
+  ui.element("manage-users").onclick();
+  await new Promise(setImmediate);
+  await ui.element("users-list").querySelector("button").onclick();
+  assert.match(ui.element("users-status").textContent, /Пользователь не найден/);
 });
 
 test("closing the account dialog invalidates late keys, including after reopening", async () => {
