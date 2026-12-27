@@ -389,6 +389,37 @@ h2 {
   box-shadow: 0 5px 18px var(--shadow);
   overflow: hidden;
 }
+#users {
+  width: min(94vw, 540px);
+  max-height: 85dvh;
+  background: var(--surface);
+  color: var(--ink);
+  padding: clamp(16px, 4vw, 28px);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+#users::backdrop { background: #10131b88; }
+#users header, #new-user, #users-list > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+#new-user { align-items: end; }
+#new-user label, #users-list span { flex: 1 1 150px; overflow-wrap: anywhere; }
+#users input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  padding: 12px;
+  border-radius: 8px;
+}
+#users-list > div { border-top: 1px solid var(--line); padding-block: 14px; }
+#users .revoke { color: var(--danger); }
 #reader {
   width: min(48rem, 94vw);
   max-height: 88dvh;

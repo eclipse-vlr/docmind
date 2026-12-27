@@ -1,11 +1,15 @@
 param(
     [string]$ReportDir,
     [ValidateSet('all', 'development', 'holdout')][string]$Split = 'all',
+    [ValidateSet("vector", "hybrid")][string]$SearchMode = "vector",
+    [switch]$KeepResources,
+    [switch]$LocalModel,
     [switch]$YandexPilot,
     [switch]$AllowPaidCalls
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
+if ($LocalModel -and $YandexPilot) { throw "Choose one provider" }
 if ($YandexPilot -and -not $AllowPaidCalls) { throw 'Paid pilot requires explicit -AllowPaidCalls authorization' }
 if ($AllowPaidCalls -and -not $YandexPilot) { throw '-AllowPaidCalls requires -YandexPilot' }
 if ($YandexPilot -and $Split -ne 'all') { throw 'Yandex pilot uses only the five fixed original cases' }
@@ -23,9 +27,10 @@ foreach ($resource in @('container', 'volume', 'network')) {
     if ($LASTEXITCODE -ne 0 -or $existing) { throw "Cannot establish exclusive ownership of $resource resources" }
 }
 New-Item -ItemType Directory -Path $ReportDir -Force | Out-Null
-$names = @('EVAL_RUN_ID', 'EVAL_CODE_SHA', 'EVAL_CODE_DIRTY', 'EVAL_REPORT_DIR', 'EVAL_SPLIT', 'EVAL_YANDEX_API_KEY', 'EVAL_YANDEX_FOLDER_ID')
+$names = @('EVAL_SEARCH_MODE','EVAL_RUN_ID', 'EVAL_CODE_SHA', 'EVAL_CODE_DIRTY', 'EVAL_REPORT_DIR', 'EVAL_SPLIT', 'EVAL_YANDEX_API_KEY', 'EVAL_YANDEX_FOLDER_ID')
 $saved = @{}
 foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
+$env:EVAL_SEARCH_MODE = $SearchMode.ToLowerInvariant()
 $env:EVAL_RUN_ID = $project
 $env:EVAL_CODE_SHA = (& git -C $repo rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0) { throw 'Cannot identify code version' }
@@ -36,7 +41,7 @@ $compose = @('compose', '--project-name', $project, '--env-file', (Join-Path $re
 $code = 1
 $cleanupOK = $false
 $ledgerRequired = $false
-$keepVolume = $false
+$keepVolume = [bool]$KeepResources
 try {
     if ($YandexPilot) {
         # Read only these fields. Never execute .env, print it, or copy it to a report.
@@ -57,6 +62,7 @@ try {
         $env:EVAL_YANDEX_FOLDER_ID = $credentials['YANDEX_FOLDER_ID']
         $compose += @('-f', (Join-Path $repo 'deploy/compose.evaluate.yandex.yml'))
     }
+    if ($LocalModel) { $compose += @('-f', (Join-Path $repo 'deploy/compose.evaluate.local.yml')) }
     & docker @compose config --quiet
     if ($LASTEXITCODE -ne 0) { throw 'Invalid evaluation configuration' }
     & docker @compose build 2>&1 | Tee-Object -FilePath (Join-Path $ReportDir 'build.log')
@@ -74,6 +80,10 @@ try {
     if ($LASTEXITCODE) { throw 'Service startup failed' }
     & docker @compose up --no-start --no-deps --no-build evaluate
     if ($LASTEXITCODE) { throw 'Evaluator creation failed' }
+    if ($LocalModel) {
+        & docker @compose exec -T ollama ollama list | Set-Content (Join-Path $ReportDir 'models.txt')
+        if ($LASTEXITCODE) { throw 'Cannot identify local models' }
+    }
     $images = @{}
     foreach ($service in 'postgres','migrate','api','worker','evaluate') {
         $container = & docker @compose ps -aq $service
@@ -118,10 +128,12 @@ finally {
     if (-not $keepVolume) { $down += '--volumes' }
     & docker @compose @down 2>&1 | Set-Content -LiteralPath (Join-Path $ReportDir 'teardown.log') -Encoding utf8
     $downCode = $LASTEXITCODE
-    foreach ($role in 'api','tools','worker') {
-        $tag = "docmind-evaluation-${role}:$project"
-        & docker image rm $tag 2>&1 | Out-Null
-        if ($LASTEXITCODE -and $code -eq 0) { $downCode = 1 }
+    if (-not $KeepResources) {
+        foreach ($role in 'api','tools','worker') {
+            $tag = "docmind-evaluation-${role}:$project"
+            & docker image rm $tag 2>&1 | Out-Null
+            if ($LASTEXITCODE -and $code -eq 0) { $downCode = 1 }
+        }
     }
     $containers = @(& docker container ls --all --filter "label=com.docker.compose.project=$project" --quiet)
     $containerCode = $LASTEXITCODE
@@ -129,8 +141,8 @@ finally {
     $volumeCode = $LASTEXITCODE
     $networks = @(& docker network ls --filter "label=com.docker.compose.project=$project" --quiet)
     $networkCode = $LASTEXITCODE
-    $cleanupOK = $downCode -eq 0 -and $containerCode -eq 0 -and $volumeCode -eq 0 -and $networkCode -eq 0 -and $containers.Count -eq 0 -and $volumes.Count -eq 0 -and $networks.Count -eq 0
-    @{project=$project; exit_code=$code; resource_cleanup=$cleanupOK; remaining_containers=$containers; remaining_volumes=$volumes; remaining_networks=$networks} |
+    $cleanupOK = $downCode -eq 0 -and $containerCode -eq 0 -and $volumeCode -eq 0 -and $networkCode -eq 0 -and $containers.Count -eq 0 -and ($KeepResources -or $volumes.Count -eq 0) -and $networks.Count -eq 0
+    @{project=$project; exit_code=$code; keep_resources=[bool]$KeepResources; resource_cleanup=$cleanupOK; remaining_containers=$containers; remaining_volumes=$volumes; remaining_networks=$networks} |
         ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $ReportDir 'environment.json') -Encoding utf8
     foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $saved[$name], 'Process') }
     if (-not (Test-Path -LiteralPath (Join-Path $ReportDir 'REPORT.md'))) {

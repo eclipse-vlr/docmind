@@ -19,7 +19,7 @@ func (r *repositoryStub) CheckDocuments(context.Context, []string, string) error
 	r.checks++
 	return r.checkErr
 }
-func (r *repositoryStub) SearchChunks(context.Context, []string, string, []float32, int) ([]Match, error) {
+func (r *repositoryStub) SearchChunks(context.Context, []string, string, []float32, int, string) ([]Match, error) {
 	r.searches++
 	return nil, r.searchErr
 }

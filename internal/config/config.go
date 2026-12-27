@@ -10,6 +10,7 @@ import (
 )
 
 type Config struct {
+	HybridSearch      bool
 	HTTPAddr          string
 	DatabaseURL       string
 	LogLevel          slog.Level
@@ -25,6 +26,13 @@ type Config struct {
 // Load reads environment settings through getenv so tests do not mutate process state.
 func Load(getenv func(string) string) (Config, error) {
 	c := Config{HTTPAddr: "127.0.0.1:8080", DatabaseURL: getenv("DATABASE_URL"), StorageDir: "data/documents"}
+	switch getenv("SEARCH_MODE") {
+	case "", "vector":
+	case "hybrid":
+		c.HybridSearch = true
+	default:
+		return Config{}, fmt.Errorf("SEARCH_MODE must be vector or hybrid")
+	}
 	if value := getenv("STORAGE_DIR"); value != "" {
 		if strings.TrimSpace(value) == "" {
 			return Config{}, fmt.Errorf("STORAGE_DIR must not be blank")

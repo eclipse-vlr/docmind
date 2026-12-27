@@ -7,9 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"docmind/internal/documents"
 	"docmind/internal/httpapi"
@@ -19,6 +22,78 @@ import (
 	"docmind/internal/rag"
 	"docmind/internal/usage"
 )
+
+func TestManagedAccounts(t *testing.T) {
+	f := setup(t)
+	owner := rand.Text() + rand.Text()
+	keys := httpapi.Accounts{"owner": sha256.Sum256([]byte(owner))}
+	start := func() http.Handler {
+		h := httpapi.NewHandler(f.repo.SchemaReady, time.Second, slog.Default(), nil, &httpapi.QuestionOptions{Users: &httpapi.UserAdmin{Store: f.repo, Configured: keys}, Model: &httpapi.ModelInfo{}})
+		return keys.ProtectManaged(h, f.repo, time.Second)
+	}
+	h := start()
+	call := func(user, key, method, path string, want int) string {
+		t.Helper()
+		r := httptest.NewRequest(method, path, nil)
+		r.SetBasicAuth(user, key)
+		r.Header.Set("X-DocMind-Admin", "1")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s %s got %d want %d", method, path, w.Code, want)
+		}
+		if !strings.Contains(w.Header().Get("Cache-Control"), "no-store") {
+			t.Fatal("cacheable")
+		}
+		return w.Body.String()
+	}
+	const route = "/api/v1/users"
+	if _, err := f.service.Upload(identity.WithAccount(t.Context(), "former"), "old.txt", []byte("existing library")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"owner", "former"} {
+		call("owner", owner, "POST", route+"/"+name, 409)
+	}
+	call("owner", owner, "POST", route+"/BAD", 400)
+	issue := func(method string) string {
+		var result struct{ Key string }
+		if err := json.Unmarshal([]byte(call("owner", owner, method, route+"/anna", 200)), &result); err != nil || len(result.Key) < 32 {
+			t.Fatal("missing key")
+		}
+		return result.Key
+	}
+	for _, origin := range []string{"", "https://other.invalid"} {
+		r := httptest.NewRequest("POST", route+"/cross", nil)
+		r.SetBasicAuth("owner", owner)
+		if origin != "" {
+			r.Header.Set("Origin", origin)
+			r.Header.Set("X-DocMind-Admin", "1")
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != 403 {
+			t.Fatalf("missing admin header or foreign origin: %d", w.Code)
+		}
+	}
+	first := issue("POST")
+	call("owner", owner, "POST", route+"/anna", 409)
+	h = start()
+	call("anna", first, "GET", "/readyz", 200)
+	call("anna", first, "GET", route, 403)
+	call("anna", first, "POST", route+"/bob", 403)
+	call("anna", first, "DELETE", route+"/anna", 403)
+	if body := call("owner", owner, "GET", route, 200); strings.Contains(body, first) || !strings.Contains(body, "anna") {
+		t.Fatal("invalid list")
+	}
+	second := issue("PUT")
+	call("anna", first, "GET", "/readyz", 401)
+	call("anna", second, "GET", "/readyz", 200)
+	call("owner", owner, "DELETE", route+"/anna", 204)
+	h = start()
+	call("anna", second, "GET", "/readyz", 401)
+	call("owner", owner, "POST", route+"/anna", 409)
+	call("anna", issue("PUT"), "GET", "/readyz", 200)
+}
 
 func TestAccountIsolation(t *testing.T) {
 	f := setup(t)

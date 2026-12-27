@@ -2,9 +2,9 @@ package postgres
 
 import (
 	"context"
-	"docmind/internal/identity"
 
 	"docmind/internal/documents"
+	"docmind/internal/identity"
 	"docmind/internal/llm"
 	"docmind/internal/rag"
 	"github.com/jackc/pgx/v5"
@@ -47,7 +47,7 @@ func (s *Store) CheckDocuments(ctx context.Context, ids []string, model string) 
 	return checkDocuments(ctx, s.pool, ids, model)
 }
 
-func (s *Store) SearchChunks(ctx context.Context, ids []string, model string, vector []float32, topK int) ([]rag.Match, error) {
+func (s *Store) SearchChunks(ctx context.Context, ids []string, model string, vector []float32, topK int, lexical string) ([]rag.Match, error) {
 	if len(ids) < 1 || len(ids) > rag.MaxDocuments || topK < 1 || topK > rag.MaxTopK || llm.ValidateVector(vector) != nil {
 		return nil, rag.ErrInvalid
 	}
@@ -59,11 +59,33 @@ func (s *Store) SearchChunks(ctx context.Context, ids []string, model string, ve
 	if err := checkDocuments(ctx, tx, ids, model); err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, `SELECT c.document_id::text,c.id::text,c.page_number,c.content,
+	const candidates = `SELECT c.document_id::text AS doc,c.id::text AS chunk,c.page_number,c.content,c.ordinal,
 		(c.embedding OPERATOR(public.<=>) $2::text::public.vector)::float8 AS distance
 		FROM document_chunks c JOIN documents d ON d.id=c.document_id
-		WHERE c.document_id=ANY($1::uuid[]) AND d.status='ready' AND d.account=$5 AND d.embedding_model=$3 AND c.embedding IS NOT NULL
-		ORDER BY distance,c.document_id,c.ordinal LIMIT $4`, ids, vectorString(vector), model, topK, identity.Account(ctx))
+		WHERE c.document_id=ANY($1::uuid[]) AND d.status='ready' AND d.account=$5 AND d.embedding_model=$3 AND c.embedding IS NOT NULL`
+	args := []any{ids, vectorString(vector), model, topK, identity.Account(ctx)}
+	query := `SELECT doc,chunk,page_number,content,distance FROM (` + candidates + `) pool ORDER BY distance,doc,ordinal LIMIT $4`
+	if lexical != "" {
+		// Rerank the union with reciprocal rank fusion. Keep cosine distance in
+		// the response for diagnostics. Never expand the authorized document set.
+		args = append(args, lexical)
+		query = `WITH pool AS MATERIALIZED (` + candidates + `),
+ terms AS (SELECT tsvector_to_array(to_tsvector('russian', $6::text)) AS words),
+ semantic AS (SELECT chunk,row_number() OVER (ORDER BY distance,doc,ordinal) AS pos
+ FROM pool ORDER BY distance,doc,ordinal LIMIT 40),
+ -- Count unique matching lexemes. Repeated headings must not multiply a term's weight.
+ scores AS (SELECT chunk,doc,ordinal,distance,
+   (SELECT count(*) FROM unnest(tsvector_to_array(to_tsvector('russian', content))) AS word
+    WHERE word=ANY(terms.words)) AS score
+ FROM pool CROSS JOIN terms),
+ keywords AS (SELECT chunk,row_number() OVER (ORDER BY score DESC,distance,doc,ordinal) AS pos
+ FROM scores WHERE score>0 ORDER BY score DESC,distance,doc,ordinal LIMIT 40),
+ ranks AS (SELECT chunk,sum(1.0/(60+pos)) AS relevance FROM
+ (SELECT * FROM semantic UNION ALL SELECT * FROM keywords) hits GROUP BY chunk)
+ SELECT doc,chunk,page_number,content,distance FROM ranks JOIN pool USING(chunk)
+ ORDER BY relevance DESC,distance,doc,ordinal LIMIT $4`
+	}
+	rows, err := tx.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

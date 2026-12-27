@@ -355,6 +355,15 @@ class Oracles(unittest.TestCase):
             self.assertFalse({c[field] for c in cases} & {c[field] for c in fresh})
         self.assertFalse({d for c in cases for d in c["documents"]} & {d for c in fresh for d in c["documents"]})
 
+    def test_local_requires_fixed_models_and_internal_endpoint(self):
+        env = dict(EVAL_RUN_ID="docmind-eval-abc", EVAL_PROVIDER="local", CHAT_PROVIDER="local", EMBEDDING_PROVIDER="local",
+                   DATABASE_URL="postgres://docmind:eval_local@postgres:5432/docmind_eval?sslmode=disable",
+                   OLLAMA_URL="http://ollama:11434", OLLAMA_CHAT_MODEL="qwen3:1.7b", OLLAMA_EMBEDDING_MODEL="qwen3-embedding:0.6b")
+        self.assertEqual(require_isolation(env), "docmind-eval-abc")
+        for key in ("OLLAMA_URL", "OLLAMA_CHAT_MODEL", "OLLAMA_EMBEDDING_MODEL", "YANDEX_API_KEY", "CHAT_PROVIDER"):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                require_isolation(dict(env, **{key: "unexpected"}))
+
     def test_paid_or_working_database_is_rejected(self):
         env = {"EVAL_RUN_ID": "docmind-eval-abc", "CHAT_PROVIDER": "fake", "EMBEDDING_PROVIDER": "fake", "DATABASE_URL": "postgres://docmind:eval_local@postgres:5432/docmind_eval?sslmode=disable"}
         self.assertEqual(require_isolation(env), "docmind-eval-abc")
@@ -393,6 +402,82 @@ class StubClient:
         if self.fail_api:
             raise RuntimeError("HTTP 503 at POST /api/v1/questions")
         return {"answer": "7 дней и 30 дней", "sources": []}
+
+
+class PairedReports(unittest.TestCase):
+    def write_run(self, folder, row):
+        folder.mkdir()
+        meta = dict(case_ids=[row["id"]], completed_cases=1, fatal_error=None,
+                    dataset_sha256="same", settings={}, usage={}, run_id="run")
+        (folder / "manifest.json").write_text(json.dumps(meta))
+        (folder / "results.jsonl").write_text(json.dumps(row))
+        (folder / "environment.json").write_text(json.dumps(dict(project="run", exit_code=0, resource_cleanup=True)))
+        (folder / "cleanup.json").write_text(json.dumps(dict(errors=[], remaining=[])))
+
+    def test_require_successful_cleanup_of_the_same_run(self):
+        from compare_eval import compare
+
+        row = evaluate_case(fixture(), StubClient(), lambda q, ids: [], "eval-test-")
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b = Path(tmp) / "a", Path(tmp) / "b"
+            self.write_run(a, row)
+            self.write_run(b, row)
+            for name, changes in [
+                ("environment.json", {"project": "other"}),
+                ("environment.json", {"exit_code": 1}),
+                ("environment.json", {"resource_cleanup": False}),
+                ("cleanup.json", {"remaining": ["doc"]}),
+                ("cleanup.json", {"errors": ["timeout"]}),
+            ]:
+                data = json.loads((a / name).read_text())
+                (b / name).write_text(json.dumps({**data, **changes}))
+                with self.assertRaises(ValueError):
+                    compare(a, b)
+                (b / name).write_text(json.dumps(data))
+            (b / "environment.json").unlink()
+            with self.assertRaises(ValueError):
+                compare(a, b)
+
+    def test_second_fragment_can_move_without_changing_status_or_first_rank(self):
+        from compare_eval import compare
+
+        def search(question, ids):
+            return [match(ids[0], "7 дней"), match(ids[1], "30 дней")]
+
+        row = evaluate_case(fixture(), StubClient(), search, "eval-test-")
+        later = copy.deepcopy(row)
+        later["retrieved"].insert(1, match(row["document_ids"][0], "Содержание"))
+        later["retrieval"] = evidence_metrics(fixture(), later["retrieved"], row["document_ids"])
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b = Path(tmp) / "a", Path(tmp) / "b"
+            for folder, result in ((a, row), (b, later)):
+                self.write_run(folder, result)
+            report = compare(a, b)
+            self.assertEqual(report["changes"]["regressed"], [])
+            self.assertEqual(report["rank_changes"], {"conflict": {"before": [1, 2], "after": [1, 3]}})
+            self.assertEqual(compare(a, a)["rank_changes"], {})
+
+    def test_require_complete_matching_cases_and_report_timings(self):
+        from compare_eval import compare
+
+        row = evaluate_case(fixture(), StubClient(), lambda q, ids: [], "eval-test-")
+        row["answer_api_seconds"] = 0.125
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b = Path(tmp) / "a", Path(tmp) / "b"
+            for folder in (a, b):
+                self.write_run(folder, row)
+            report = compare(a, b)
+            self.assertEqual(report["pairs"], 1)
+            self.assertEqual(report["after"]["all"]["answer_api_p95_seconds"], 0.125)
+            self.assertEqual(report["changes"]["regressed"], [])
+            (b / "results.jsonl").write_text(json.dumps(dict(row, status="pass")))
+            self.assertEqual(compare(a, b)["changes"]["improved"], [row["id"]])
+            self.assertEqual(compare(b, a)["changes"]["regressed"], [row["id"]])
+            for invalid in [[], [row, row], [dict(row, question="different")],
+                            [dict(row, errors=["timeout"])], [dict(row, answer_api_seconds=-1)]]:
+                (b / "results.jsonl").write_text("\\n".join(map(json.dumps, invalid)))
+                with self.assertRaises(ValueError):
+                    compare(a, b)
 
 
 class Runner(unittest.TestCase):

@@ -37,6 +37,7 @@ type ModelInfo struct {
 }
 
 type QuestionOptions struct {
+	Users   *UserAdmin
 	Retry   RetryStore
 	Sources SourceReader
 	History HistoryStore

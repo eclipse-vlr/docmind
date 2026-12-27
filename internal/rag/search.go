@@ -30,10 +30,11 @@ type Match struct {
 
 type SearchRepository interface {
 	CheckDocuments(context.Context, []string, string) error
-	SearchChunks(context.Context, []string, string, []float32, int) ([]Match, error)
+	SearchChunks(context.Context, []string, string, []float32, int, string) ([]Match, error)
 }
 
 type Searcher struct {
+	Hybrid   bool
 	repo     SearchRepository
 	provider llm.EmbeddingProvider
 }
@@ -69,7 +70,11 @@ func (s *Searcher) Search(ctx context.Context, question string, ids []string, to
 	if len(vectors) != 1 || llm.ValidateVector(vectors[0]) != nil {
 		return nil, llm.ErrResponse
 	}
-	matches, err := s.repo.SearchChunks(ctx, ids, s.provider.Model(), vectors[0], topK)
+	lexical := ""
+	if s.Hybrid {
+		lexical = question
+	}
+	matches, err := s.repo.SearchChunks(ctx, ids, s.provider.Model(), vectors[0], topK, lexical)
 	if err != nil {
 		return nil, storageError(err)
 	}

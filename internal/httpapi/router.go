@@ -36,6 +36,9 @@ func NewHandler(ready func(context.Context) error, dbTimeout time.Duration, logg
 		metrics.ServeHTTP(w, r)
 	})
 	registerWorkspace(mux, false)
+	if questions != nil && questions.Users != nil && len(questions.Users.Configured) > 0 {
+		questions.Users.register(mux, dbTimeout)
+	}
 	if questions != nil && questions.Retry != nil {
 		registerRetry(mux, questions.Retry, dbTimeout)
 	}
@@ -80,6 +83,9 @@ func NewHandler(ready func(context.Context) error, dbTimeout time.Duration, logg
 		if questions != nil && questions.Model != nil {
 			data["model"] = questions.Model
 			data["account"] = identity.Account(r.Context())
+			if questions.Users != nil && len(questions.Users.Configured) > 0 && identity.Account(r.Context()) == identity.Owner {
+				data["manage_users"] = true
+			}
 		}
 		writeJSON(w, http.StatusOK, data)
 	})
