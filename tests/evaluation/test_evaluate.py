@@ -405,6 +405,29 @@ class StubClient:
 
 
 class PairedReports(unittest.TestCase):
+    def test_second_fragment_can_move_without_changing_status_or_first_rank(self):
+        from compare_eval import compare
+
+        def search(question, ids):
+            return [match(ids[0], "7 дней"), match(ids[1], "30 дней")]
+
+        row = evaluate_case(fixture(), StubClient(), search, "eval-test-")
+        later = copy.deepcopy(row)
+        later["retrieved"].insert(1, match(row["document_ids"][0], "Содержание"))
+        later["retrieval"] = evidence_metrics(fixture(), later["retrieved"], row["document_ids"])
+        meta = dict(case_ids=[row["id"]], completed_cases=1, fatal_error=None,
+                    dataset_sha256="same", settings={}, usage={}, run_id="run")
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b = Path(tmp) / "a", Path(tmp) / "b"
+            for folder, result in ((a, row), (b, later)):
+                folder.mkdir()
+                (folder / "manifest.json").write_text(json.dumps(meta))
+                (folder / "results.jsonl").write_text(json.dumps(result))
+            report = compare(a, b)
+            self.assertEqual(report["changes"]["regressed"], [])
+            self.assertEqual(report["rank_changes"], {"conflict": {"before": [1, 2], "after": [1, 3]}})
+            self.assertEqual(compare(a, a)["rank_changes"], {})
+
     def test_require_complete_matching_cases_and_report_timings(self):
         from compare_eval import compare
 

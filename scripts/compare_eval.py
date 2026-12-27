@@ -39,15 +39,20 @@ def compare(before, after):
     if left["dataset_sha256"] != right["dataset_sha256"] or a.keys() != b.keys():
         raise ValueError("Different dataset or missing pairs")
     changes = {"improved": [], "regressed": [], "both_pass": [], "both_not_passing": []}
+    rank_changes = {}
     for cid, row in a.items():
         if any(row[k] != b[cid][k] for k in ("question", "expected_behavior", "annotations", "split")):
             raise ValueError(f"Different input or labels: {cid}")
+        old = row["retrieval"]["gold_ranks"]
+        new = b[cid]["retrieval"]["gold_ranks"]
+        if old != new:
+            rank_changes[cid] = {"before": old, "after": new}
         was, now = row["status"] == "pass", b[cid]["status"] == "pass"
         if was == now:
             changes["both_pass" if now else "both_not_passing"].append(cid)
         else:
             changes["improved" if now else "regressed"].append(cid)
-    return dict(pairs=len(a), dataset_sha256=left["dataset_sha256"], changes=changes,
+    return dict(pairs=len(a), dataset_sha256=left["dataset_sha256"], changes=changes, rank_changes=rank_changes,
                 before=metrics(left, a), after=metrics(right, b))
 
 
