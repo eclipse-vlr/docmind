@@ -13,7 +13,7 @@ const script = fs.readFileSync(
 
 // Model only the DOM operations used by the workspace. Removing a focused
 // element drops focus, so replacing rows cannot accidentally pass focus tests.
-function browser(fetchResponse, model) {
+function browser(fetchResponse, model, manageUsers = false) {
   const document = { hidden: false, activeElement: null };
   class Element {
     constructor(tag = "div", className = "") {
@@ -36,6 +36,9 @@ function browser(fetchResponse, model) {
       return this.events.get(type)?.(event);
     }
     setAttribute() {}
+    querySelectorAll() { return []; }
+    showModal() { this.open = true; }
+    select() { this.focus(); }
     contains(node) {
       return (
         this === node || this.children.some((child) => child.contains(node))
@@ -87,6 +90,7 @@ function browser(fetchResponse, model) {
     if (!nodes.has(id)) nodes.set(id, new Element());
     return nodes.get(id);
   };
+  element("manage-users").hidden = true;
   element("document-template").content = {
     cloneNode() {
       const fragment = new Element("fragment");
@@ -121,7 +125,7 @@ function browser(fetchResponse, model) {
     confirm: () => true,
     setInterval: (fn, ms) => intervals.set(ms, fn),
     fetch: async (url, options) => {
-      if (url === "/readyz") return response({ status: "ready", model });
+      if (url === "/readyz") return response({ status: "ready", model, manage_users: manageUsers });
       requests.push({ url, options });
       return fetchResponse(url, options);
     },
@@ -185,6 +189,44 @@ test("stream shows partial UTF-8 text and requires a final record", async () => 
   controller.close();
   await assert.rejects(result, /не завершён/);
   assert.match(ui.element("answer-title").textContent, /Незавершённый/);
+});
+
+test("closing the account dialog invalidates late keys, including after reopening", async () => {
+  const delayed = deferred();
+  let requests = 0;
+  const ui = browser((url, options) => {
+    if (url === "/api/v1/users") return response([]);
+    if (url === "/api/v1/users/anna") {
+      assert.equal(options.headers["X-DocMind-Admin"], "1");
+      return ++requests === 1 ? delayed.promise : response({ key: "new" });
+    }
+    return page(url, []);
+  }, undefined, true);
+  await new Promise(setImmediate);
+  const el = ui.element;
+  const open = () => el("manage-users").onclick();
+  const close = () => {
+    el("users").open = false;
+    el("users").onclose();
+  };
+  const submit = () => {
+    el("user-name").value = "anna";
+    el("new-user").onsubmit({ preventDefault() {} });
+  };
+  open();
+  await new Promise(setImmediate);
+  submit();
+  close();
+  open();
+  delayed.resolve(response({ key: "stale" }));
+  await new Promise(setImmediate);
+  assert.equal(el("user-secret").value, "");
+  assert.equal(el("user-secret").hidden, true);
+  submit();
+  await new Promise(setImmediate);
+  assert.equal(el("user-secret").value, "new");
+  close();
+  assert.equal(el("user-secret").value, "");
 });
 
 function response(body, status = 200) {

@@ -661,11 +661,13 @@ function setupUsers() {
   const endpoint = "/api/v1/users";
   if (!$("manage-users").hidden) return;
   let busy = false;
+  let generation = 0;
   function clearKey() {
     key.hidden = true;
     key.value = "";
   }
   panel.onclose = () => {
+    generation++;
     clearKey();
     input.value = "";
   };
@@ -683,6 +685,7 @@ function setupUsers() {
     if (method === "DELETE" && !confirm("Отозвать доступ для " + name + "? Документы сохранятся.")) return;
     if (method === "PUT" && !confirm("Выдать новый ключ для " + name + "? Старый ключ перестанет работать.")) return;
     busy = true;
+    const opened = generation;
     clearKey();
     if (!method) list.replaceChildren();
     for (const button of panel.querySelectorAll("#new-user button, #users-list button")) button.disabled = true;
@@ -692,13 +695,15 @@ function setupUsers() {
         const result = await request(endpoint + "/" + encodeURIComponent(name), {
           method, headers: { "X-DocMind-Admin": "1" },
         });
-        if (result && panel.open) {
+        if (result && opened === generation && panel.open) {
           input.value = "";
           key.value = result.key;
           key.hidden = false;
           key.select();
           status.textContent = "Сохраните ключ для " + name + ". После закрытия его нельзя посмотреть снова.";
-        } else status.textContent = "Доступ отозван.";
+        } else status.textContent = result
+          ? "Окно закрыли до выдачи ключа. Создайте новый ключ для " + name + "."
+          : "Доступ отозван.";
       }
       const users = await request(endpoint);
       list.replaceChildren();
