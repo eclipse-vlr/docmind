@@ -153,7 +153,7 @@ async function request(url, options = {}, question) {
 }
 function updateSelection() {
   const count = state.selected.size
-    ? `Выбрано: ${state.selected.size} / 20`
+    ? `Выбрано: ${state.selected.size} / ${demoMode ? 2 : 20}`
     : "Документы не выбраны";
   if ($("selection-count").textContent !== count)
     $("selection-count").textContent = count;
@@ -226,7 +226,9 @@ function renderDocuments() {
         ? "PDF"
         : doc.mime_type.includes("wordprocessingml")
           ? "DOCX"
-          : "TXT";
+          : doc.mime_type === "text/markdown" || /\.md$/i.test(doc.original_name)
+            ? "MD"
+            : "TXT";
     input.checked = state.selected.has(doc.id);
     input.disabled = doc.status !== "ready";
     const issue = row.querySelector(".issue");
@@ -451,6 +453,10 @@ $("question-form").addEventListener("submit", async (e) => {
     );
     if (state.activeQuestion !== active) return;
     showAnswer(question, answer, names);
+    if (demoMode) {
+      $("answer-title").tabIndex = -1;
+      $("answer-title").focus();
+    }
     refreshHistory();
     feedback(
       "question-status",
@@ -773,6 +779,18 @@ async function connection() {
 }
 if (demoMode) {
   $("account").textContent = "Демо";
+  $("desk-title").textContent = "Спросите о встрече";
+  $("demo-tools").hidden = false;
+  $("show-examples").onclick = () => $("recordings").showModal();
+  for (const button of $("demo-tools").querySelectorAll("[data-ask]")) {
+    button.onclick = () => {
+      if (state.activeQuestion) return;
+      clearAnswer();
+      $("question").value = button.dataset.ask;
+      updateSelection();
+      $("question").focus();
+    };
+  }
   $("file").disabled = true;
   $("question").value = "Когда начинается регистрация?";
   document.querySelector(".library-help").textContent =
@@ -781,8 +799,8 @@ if (demoMode) {
     "Только чтение. Вопросы не сохраняются.";
   document.querySelector(".desk-intro p").textContent =
     browserDemo
-      ? "Поиск по совпадению слов. Вопросы остаются в этой вкладке. До 30 вопросов в минуту."
-      : "Поиск по совпадению слов. До 30 вопросов в минуту на всё демо. Не вводите личные данные.";
+      ? "Поиск по словам без вызова модели. Вопросы остаются во вкладке. Лимит — 30 в минуту."
+      : "Поиск по словам без вызова модели. До 30 вопросов в минуту на всё демо. Не вводите личные данные.";
   document.querySelector("#empty-answer p").textContent =
     "Попробуйте готовый вопрос или спросите, где находится вход.";
 }
