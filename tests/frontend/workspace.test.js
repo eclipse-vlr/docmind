@@ -326,6 +326,13 @@ async function until(condition) {
   assert.ok(condition(), "expected browser state was not reached");
 }
 
+test("Markdown is distinguished from plain text in the document list", async () => {
+  const docs = [documentRecord("a"), { ...documentRecord("b"), original_name: "schedule.md" }];
+  const ui = browser((url) => page(url, docs));
+  await until(() => ui.rows().length === 2);
+  assert.deepEqual(ui.rows().map(row => row.querySelector(".file-icon").textContent), ["TXT", "MD"]);
+});
+
 test("load more reaches documents beyond the first 100", async () => {
   const documents = Array.from({ length: 125 }, (_, i) => documentRecord(i));
   const ui = browser((url) => page(url, documents));

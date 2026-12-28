@@ -10,7 +10,6 @@ import (
 
 	"docmind/examples/demo"
 	"docmind/internal/documents"
-	"docmind/internal/llm"
 	"docmind/internal/rag"
 )
 
@@ -83,7 +82,7 @@ func NewDemoHandler() http.Handler {
 		writeJSON(w, 200, map[string]any{"status": "ready", "model": ModelInfo{Name: "Демо"}})
 	})
 	registerSource(mux, lib, time.Second)
-	h := questionHandlers{service: rag.NewQuestions(lib, llm.FakeChat{}), timeout: 5 * time.Second, logger: slog.Default(), slots: make(chan struct{}, 2), waiting: make(chan struct{}, 6)}
+	h := questionHandlers{service: rag.NewQuestions(lib, demoSearch{}), timeout: 5 * time.Second, logger: slog.Default(), slots: make(chan struct{}, 2), waiting: make(chan struct{}, 6)}
 	var quota demoQuota
 	mux.HandleFunc("POST /api/v1/questions", func(w http.ResponseWriter, r *http.Request) {
 		if !quota.allow(time.Now()) {

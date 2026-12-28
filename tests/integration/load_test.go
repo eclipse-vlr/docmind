@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -58,11 +59,20 @@ func TestLocalLoad(t *testing.T) {
 	if os.Getenv("TEST_DATABASE_URL") == "" {
 		t.Fatal("set TEST_DATABASE_URL to an isolated test database")
 	}
+	count, questions := 20, 80
+	switch os.Getenv("DOCMIND_LOAD_SIZE") {
+	case "", "20":
+	case "100":
+		count, questions = 100, 1000
+	case "1000":
+		count, questions = 1000, 1000
+	default:
+		t.Fatal("DOCMIND_LOAD_SIZE must be 20, 100 or 1000")
+	}
+	t.Logf("documents=%d go=%s gomaxprocs=%d", count, runtime.Version(), runtime.GOMAXPROCS(0))
 	f := setup(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Minute)
 	defer cancel()
-	const count = 20
-	const questions = 80
 	ids := make([]string, count)
 	for i := range ids {
 		ids[i] = queuedDocument(t, f, fmt.Sprintf("Schedule %d starts at 09:30. ", i)+strings.Repeat("Details of the meeting. ", 100)).ID
@@ -90,7 +100,7 @@ func TestLocalLoad(t *testing.T) {
 		ms := func(percent int) float64 {
 			return float64(values[(len(values)*percent+99)/100-1]) / float64(time.Millisecond)
 		}
-		t.Logf("%s total=%d errors=%d (%.2f%%) p50=%.2fms p95=%.2fms", label, total, total-len(values), 100*float64(total-len(values))/float64(total), ms(50), ms(95))
+		t.Logf("%s total=%d errors=%d (%.2f%%) p50=%.2fms p95=%.2fms p99=%.2fms", label, total, total-len(values), 100*float64(total-len(values))/float64(total), ms(50), ms(95), ms(99))
 	}
 	report("queued-to-ready", latency, count)
 	srv := httptest.NewServer(questionsHandler(f, llm.FakeChat{}))
@@ -140,8 +150,10 @@ func TestLocalLoad(t *testing.T) {
 				}
 			})
 		}
+		begin := time.Now()
 		close(start)
 		wg.Wait()
+		elapsed := time.Since(begin)
 		close(results)
 		var times []time.Duration
 		codes := map[int]int{}
@@ -152,6 +164,7 @@ func TestLocalLoad(t *testing.T) {
 			}
 		}
 		report(fmt.Sprintf("questions clients=%d statuses=%v", clients, codes), times, questions)
+		t.Logf("clients=%d duration=%s successful/s=%.2f", clients, elapsed, float64(len(times))/elapsed.Seconds())
 		if codes[200] != questions {
 			t.Errorf("unexpected responses: %v", codes)
 		}
