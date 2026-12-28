@@ -109,6 +109,7 @@
             К вопросу <span aria-hidden="true">↓</span>
           </button>
         </div>
+        <button id="manage-users" class="text-button" type="button" hidden>Пользователи</button>
         <p class="library-note">Файлы хранятся локально на сервере.</p>
       </aside>
       <section class="desk" aria-labelledby="desk-title">
@@ -119,6 +120,42 @@
             документов
           </h2>
           <p>Задайте вопрос по выбранным файлам. Проверьте ответ по цитатам.</p>
+        </div>
+        <div id="demo-tools" hidden>
+          <div class="demo-examples" role="group" aria-label="Примеры вопросов">
+            <button type="button" data-ask="Во сколько можно зарегистрироваться?">Регистрация</button>
+            <button type="button" data-ask="Где находится вход в здание?">Вход в здание</button>
+            <button type="button" data-ask="Сколько стоит регистрация?">Цена участия</button>
+          </div>
+          <button type="button" class="text-button" id="show-examples" aria-haspopup="dialog">Примеры ответов Qwen3 ↗</button>
+          <dialog id="recordings" aria-labelledby="recordings-title">
+            <header><strong id="recordings-title">Ответы Qwen3 1.7B</strong>
+              <form method="dialog"><button class="text-button" autofocus>Закрыть</button></form>
+            </header>
+            <p class="muted">Запись локального прогона на тестовых документах. Эти примеры не зависят от вашего вопроса и выбранных файлов.</p>
+          <details data-case="conflict" open>
+            <summary>Два регламента</summary>
+            <p>Сравни сроки хранения журнала в памятках А и Б; укажи противоречие.</p>
+            <strong>Противоречие: памятка А — 7 дней, памятка Б — 30 дней.</strong>
+            <blockquote>Памятка Б: срок хранения журнала — 30 дней. Документы не указывают, какая памятка действует.</blockquote>
+            <blockquote>Памятка А: срок хранения журнала — 7 дней.</blockquote>
+          </details>
+          <details data-case="table">
+            <summary>Таблица</summary>
+            <p>Какой лимит документов у тарифа Команда?</p>
+            <strong>500</strong>
+            <blockquote>| Тариф | Лимит документов |
+|---|---|
+| Старт | 100 |
+| Команда | 500 |</blockquote>
+          </details>
+          <details data-case="absent">
+            <summary>Нет данных</summary>
+            <p>Какова цена тарифа Марс?</p>
+            <strong>В выбранных документах недостаточно информации для ответа.</strong>
+            <p class="muted">Источников нет. Проект Сосна хранит документы в PostgreSQL.</p>
+          </details>
+          </dialog>
         </div>
         <div class="question-card">
           <div class="question-meta">
@@ -255,6 +292,22 @@
         </button>
       </article></template
     >
+    <dialog id="users" aria-labelledby="users-title">
+      <header><strong id="users-title">Пользователи</strong>
+        <form method="dialog"><button class="text-button">Закрыть</button></form>
+      </header>
+      <p class="muted">У каждого своя библиотека. Лимит расходов общий. Аккаунты из конфигурации здесь не отображаются.</p>
+      <form id="new-user">
+        <label>Имя пользователя
+          <input required id="user-name" maxlength="32" pattern="[a-z][a-z0-9_\-]{0,31}" autocomplete="off" placeholder="anna" />
+        </label>
+        <button class="primary" type="submit">Добавить</button>
+      </form>
+      <p class="muted">Начните со строчной латинской буквы. Можно добавить цифры, дефис и знак подчёркивания.</p>
+      <p id="users-status" role="status"></p>
+      <input id="user-secret" aria-label="Новый ключ доступа" readonly hidden />
+      <div id="users-list"></div>
+    </dialog>
     <dialog id="reader" aria-labelledby="reader-title">
       <header>
         <strong id="reader-title"></strong>
