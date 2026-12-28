@@ -1,6 +1,6 @@
 # DocMind
 
-[**Открыть демо**](https://eclipse-vlr.github.io/docmind/) · [Скачать релиз](https://github.com/eclipse-vlr/docmind/releases/latest) · [OpenAPI](api/openapi.yaml) · [Мобильный интерфейс](assets/docmind-mobile.png)
+[**Открыть демо**](https://eclipse-vlr.github.io/docmind/) · [Видео · 30 с](assets/docmind-demo.mp4) · [Скачать релиз](https://github.com/eclipse-vlr/docmind/releases/latest) · [OpenAPI](api/openapi.yaml) · [Мобильный интерфейс](assets/docmind-mobile.png)
 
 [![CI](https://github.com/eclipse-vlr/docmind/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/eclipse-vlr/docmind/actions/workflows/ci.yml)
 [![Go](https://img.shields.io/github/go-mod/go-version/eclipse-vlr/docmind)](go.mod)
